@@ -1,28 +1,382 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Andreas WMS Manufaktur — FIFO / FEFO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- AUTH SCREEN -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 space-y-5">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">Andreas WMS</h1>
+        <p class="text-sm text-slate-500">Manufaktur • Impor RM → Produksi → Finish Good → Kirim</p>
+      </div>
+      <div class="flex gap-2 bg-slate-100 p-1 rounded-xl text-sm font-medium">
+        <button id="tabLogin" type="button" class="flex-1 py-2 rounded-lg bg-white shadow">Masuk</button>
+        <button id="tabRegister" type="button" class="flex-1 py-2 rounded-lg text-slate-600">Daftar</button>
+      </div>
+      <form id="authForm" class="space-y-3">
+        <div id="nameField" class="hidden">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+          <input id="authNama" type="text" class="w-full border rounded-xl px-3 py-2" placeholder="Contoh: Andrias" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+          <input id="authEmail" type="email" required class="w-full border rounded-xl px-3 py-2" placeholder="operator@gudang.com" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="authPassword" type="password" required minlength="6" class="w-full border rounded-xl px-3 py-2" placeholder="Minimal 6 karakter" />
+        </div>
+        <button id="authSubmitBtn" type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">
+          Masuk
+        </button>
+      </form>
+      <p id="authMsg" class="text-xs text-rose-600 min-h-[1rem]"></p>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <header class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
+      <div>
+        <span class="font-bold text-lg">Andreas WMS</span>
+        <span id="userBadge" class="ml-2 text-xs bg-slate-700 px-2 py-0.5 rounded-full"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnRefresh" type="button" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">Refresh</button>
+        <button id="btnLogout" type="button" class="text-xs bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-lg">Keluar</button>
+      </div>
+    </header>
+
+    <nav class="bg-white border-b px-4 flex gap-2 overflow-x-auto text-sm font-medium">
+      <button type="button" data-nav="dashboard" class="nav-btn py-3 px-3 border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Stok RM &amp; FG</button>
+      <button type="button" data-nav="in_rm" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">1. Inbound Impor (RM)</button>
+      <button type="button" data-nav="out_rm" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">2. Supply Produksi (RM)</button>
+      <button type="button" data-nav="in_fg" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">3. Inbound Produksi (FG)</button>
+      <button type="button" data-nav="out_fg" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">4. Outbound Kirim (FG)</button>
+      <button type="button" data-nav="master" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Master RM/FG &amp; Rak</button>
+      <button type="button" data-nav="history" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Riwayat</button>
+    </nav>
+
+    <main class="p-4 max-w-6xl w-full mx-auto space-y-6 flex-1">
+      <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
+
+      <!-- DASHBOARD -->
+      <section id="page-dashboard" class="page space-y-4">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Total Stok RM</div>
+            <div id="statRM" class="text-2xl font-bold text-blue-700 mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Total Stok FG</div>
+            <div id="statFG" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Batch Aktif</div>
+            <div id="statBatches" class="text-2xl font-bold mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Exp ≤ 30 Hari</div>
+            <div id="statAlert" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex gap-2">
+              <button type="button" data-zf="ALL" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-900 text-white">Semua</button>
+              <button type="button" data-zf="RM" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Raw Material (RM)</button>
+              <button type="button" data-zf="FG" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Finish Good (FG)</button>
+            </div>
+            <input id="searchBatch" type="text" placeholder="Cari SKU / Nama / Batch / Rak..." class="border rounded-xl px-3 py-1.5 text-sm w-full sm:w-72" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th class="py-2 px-3">Tipe</th>
+                  <th class="py-2 px-3">SKU &amp; Barang</th>
+                  <th class="py-2 px-3">Batch / Lot</th>
+                  <th class="py-2 px-3">Rak</th>
+                  <th class="py-2 px-3">Masuk</th>
+                  <th class="py-2 px-3">Expired</th>
+                  <th class="py-2 px-3 text-right">Qty</th>
+                </tr>
+              </thead>
+              <tbody id="batchTableBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. INBOUND IMPOR (RM) -->
+      <section id="page-in_rm" class="page hidden">
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
+          <div>
+            <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
+            <p class="text-xs text-slate-500">Auto-increment jika SKU RM + Batch + Rak sama.</p>
+          </div>
+          <form id="form-in_rm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Barang Raw Material (RM)</label>
+              <select id="in_rm_item" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">No. Batch / Lot Impor</label>
+              <input id="in_rm_batch" required placeholder="IMP-2026-001" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Rak Zona RM</label>
+              <select id="in_rm_loc" class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Supplier / Negara Asal</label>
+              <input id="in_rm_src" placeholder="Contoh: Supplier China" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">No. PIB / Invoice / PO</label>
+              <input id="in_rm_doc" placeholder="PIB-00123" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Tanggal Masuk</label>
+              <input id="in_rm_date" type="date" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Tanggal Expired (FEFO)</label>
+              <input id="in_rm_exp" type="date" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Qty Masuk</label>
+              <input id="in_rm_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div class="md:col-span-2">
+              <button class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">Simpan Inbound Impor (RM)</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 2. SUPPLY PRODUKSI (OUT RM) -->
+      <section id="page-out_rm" class="page hidden">
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
+          <div>
+            <h2 class="font-semibold text-lg">2. Outbound Supply ke Produksi (RM)</h2>
+            <p class="text-xs text-slate-500">Rekomendasi otomatis FEFO lalu FIFO dari stok Raw Material.</p>
+          </div>
+          <form id="form-out_rm" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Barang Raw Material (RM)</label>
+              <select id="out_rm_item" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Batch RM (FEFO/FIFO)</label>
+              <select id="out_rm_batch" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Line / Mesin Produksi</label>
+                <input id="out_rm_dst" placeholder="Line A / Mixer 1" class="w-full border rounded-xl px-3 py-2" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">No. SPK / Work Order</label>
+                <input id="out_rm_doc" placeholder="WO-2026-01" class="w-full border rounded-xl px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Qty Supply</label>
+              <input id="out_rm_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <button class="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-xl">Proses Supply Produksi</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 3. INBOUND PRODUKSI (FG) -->
+      <section id="page-in_fg" class="page hidden">
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
+          <div>
+            <h2 class="font-semibold text-lg">3. Inbound Hasil Produksi (Finish Good)</h2>
+            <p class="text-xs text-slate-500">Barang jadi masuk ke area Finish Good + auto-increment batch sama.</p>
+          </div>
+          <form id="form-in_fg" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Barang Finish Good (FG)</label>
+              <select id="in_fg_item" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">No. Lot / Batch Produksi</label>
+              <input id="in_fg_batch" required placeholder="FG-2026-001" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Rak Zona Finish Good</label>
+              <select id="in_fg_loc" class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Asal Line Produksi</label>
+              <input id="in_fg_src" placeholder="Line A" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">No. Work Order / Laporan Hasil</label>
+              <input id="in_fg_doc" placeholder="LHP-2026-01" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Tanggal Produksi / Masuk</label>
+              <input id="in_fg_date" type="date" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Tanggal Expired (FEFO)</label>
+              <input id="in_fg_exp" type="date" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Qty Hasil Produksi</label>
+              <input id="in_fg_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div class="md:col-span-2">
+              <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl">Simpan ke Finish Good</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 4. OUTBOUND KIRIM (FG) -->
+      <section id="page-out_fg" class="page hidden">
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
+          <div>
+            <h2 class="font-semibold text-lg">4. Outbound Pengiriman (Finish Good)</h2>
+            <p class="text-xs text-slate-500">Pengeluaran barang jadi ke customer sesuai urutan FEFO lalu FIFO.</p>
+          </div>
+          <form id="form-out_fg" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Barang Finish Good (FG)</label>
+              <select id="out_fg_item" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Batch FG (FEFO/FIFO)</label>
+              <select id="out_fg_batch" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Customer / Ekspedisi</label>
+                <input id="out_fg_dst" placeholder="PT Customer / Truk Box" class="w-full border rounded-xl px-3 py-2" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">No. DO / Surat Jalan</label>
+                <input id="out_fg_doc" placeholder="SJ-2026-01" class="w-full border rounded-xl px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Qty Kirim</label>
+              <input id="out_fg_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <button class="w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-2.5 rounded-xl">Proses Pengiriman (FG)</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- MASTER -->
+      <section id="page-master" class="page hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
+          <h2 class="font-semibold text-base">Tambah Master Barang (RM / FG)</h2>
+          <form id="itemForm" class="space-y-2.5">
+            <select id="itemTipe" class="w-full border rounded-xl px-3 py-2 text-sm">
+              <option value="RM">Raw Material (RM)</option>
+              <option value="FG">Finish Good (FG)</option>
+            </select>
+            <input id="itemSku" required placeholder="SKU / Barcode (unik)" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            <input id="itemNama" required placeholder="Nama Barang" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="itemKategori" placeholder="Kategori" class="border rounded-xl px-3 py-2 text-sm" />
+              <input id="itemSatuan" value="KG" placeholder="Satuan" class="border rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <input id="itemMin" type="number" min="0" value="0" placeholder="Min Stok" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            <button class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Barang</button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
+          <h2 class="font-semibold text-base">Tambah Lokasi Rak (RM / FG)</h2>
+          <form id="locForm" class="space-y-2.5">
+            <select id="locZonaTipe" class="w-full border rounded-xl px-3 py-2 text-sm">
+              <option value="RM">Zona Raw Material (RM)</option>
+              <option value="FG">Zona Finish Good (FG)</option>
+            </select>
+            <input id="locKode" required placeholder="Kode Rak (contoh: RM-A-01)" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            <input id="locZona" placeholder="Keterangan Zona (Cold / Dry)" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            <button class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Rak</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- HISTORY -->
+      <section id="page-history" class="page hidden bg-white rounded-xl shadow-sm p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-base">Riwayat Mutasi (Impor, Supply, Produksi, Kirim)</h2>
+          <button id="btnExportCsv" type="button" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg">Export CSV</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 border-b">
+              <tr>
+                <th class="py-2 px-3">Waktu</th>
+                <th class="py-2 px-3">Alur</th>
+                <th class="py-2 px-3">Barang</th>
+                <th class="py-2 px-3">Batch</th>
+                <th class="py-2 px-3 text-right">Qty</th>
+                <th class="py-2 px-3">Pihak / Dokumen</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
   <script>
     const SUPABASE_URL = "https://alvevyizavywskrfnuqr.supabase.co";
     const SUPABASE_KEY = "sb_publishable_PIThETfpYUrgoX--qk8BiA_bN8b6fvE";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    let state = { user: null, profile: null, items: [], locations: [], batches: [], movements: [] };
     let authMode = "login";
-    const tabLogin = document.getElementById("tabLogin");
-    const tabRegister = document.getElementById("tabRegister");
-    const nameField = document.getElementById("nameField");
-    const authSubmitBtn = document.getElementById("authSubmitBtn");
-    const authMsg = document.getElementById("authMsg");
+    let zoneFilter = "ALL";
+
+    function toast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `fixed bottom-4 right-4 z-50 text-white text-sm px-4 py-3 rounded-xl shadow-lg ${isErr ? "bg-rose-600" : "bg-slate-900"}`;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 3000);
+    }
 
     function switchAuthTab(mode) {
       authMode = mode;
-      nameField.classList.toggle("hidden", mode === "login");
-      authSubmitBtn.textContent = mode === "login" ? "Masuk" : "Daftar Akun";
-      tabLogin.className = mode === "login"
-        ? "flex-1 py-2 rounded-lg bg-white shadow"
-        : "flex-1 py-2 rounded-lg text-slate-600";
-      tabRegister.className = mode === "register"
-        ? "flex-1 py-2 rounded-lg bg-white shadow"
-        : "flex-1 py-2 rounded-lg text-slate-600";
-      authMsg.textContent = "";
+      document.getElementById("nameField").classList.toggle("hidden", mode === "login");
+      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Masuk" : "Daftar Akun";
+      document.getElementById("tabLogin").className = mode === "login" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
+      document.getElementById("tabRegister").className = mode === "register" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
+      document.getElementById("authMsg").textContent = "";
     }
 
-    tabLogin.addEventListener("click", () => switchAuthTab("login"));
-    tabRegister.addEventListener("click", () => switchAuthTab("register"));
-  </script>
+    document.getElementById("tabLogin").addEventListener("click", () => switchAuthTab("login"));
+    document.getElementById("tabRegister").addEventListener("click", () => switchAuthTab("register"));
+
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const nama = document.getElementById("authNama").value.trim() || email.split("@")[0];
+      const msgEl = document.getElementById("authMsg");
+      msgEl.className = "text-xs text-rose-600 min-h-[1rem]";
+      msgEl.textContent = "";
+
+      if (authMode === "login") {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) msgEl.text
