@@ -3,380 +3,614 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Andreas WMS Manufaktur — FIFO / FEFO</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Andreas WMS — Warehouse Management System</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { font-weight: 700; font-size: 1.1rem; }
+    .brand span { color: var(--accent); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .auth-box { max-width: 440px; margin: 36px auto; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #06202a;
+      border-color: var(--accent);
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      background: var(--accent);
+      color: #06202a;
+      border: none;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.success { background: var(--accent-2); color: #052e16; }
+    button.warn { background: var(--warn); color: #1c1917; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .kpi .val { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .nav button { width: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+    }
+    .badge.warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge.danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .msg {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .msg.show { display: block; }
+    .msg.ok { background: rgba(34, 197, 94, 0.15); border: 1px solid var(--accent-2); }
+    .msg.err { background: rgba(239, 68, 68, 0.15); border: 1px solid var(--danger); }
+    .hidden { display: none !important; }
+    .table-wrap { overflow-x: auto; }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen">
-
-  <!-- AUTH SCREEN -->
-  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 space-y-5">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900">Andreas WMS</h1>
-        <p class="text-sm text-slate-500">Manufaktur • Impor RM → Produksi → Finish Good → Kirim</p>
-      </div>
-      <div class="flex gap-2 bg-slate-100 p-1 rounded-xl text-sm font-medium">
-        <button id="tabLogin" type="button" class="flex-1 py-2 rounded-lg bg-white shadow">Masuk</button>
-        <button id="tabRegister" type="button" class="flex-1 py-2 rounded-lg text-slate-600">Daftar</button>
-      </div>
-      <form id="authForm" class="space-y-3">
-        <div id="nameField" class="hidden">
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap</label>
-          <input id="authNama" type="text" class="w-full border rounded-xl px-3 py-2" placeholder="Contoh: Andrias" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
-          <input id="authEmail" type="email" required class="w-full border rounded-xl px-3 py-2" placeholder="operator@gudang.com" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
-          <input id="authPassword" type="password" required minlength="6" class="w-full border rounded-xl px-3 py-2" placeholder="Minimal 6 karakter" />
-        </div>
-        <button id="authSubmitBtn" type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">
-          Masuk
-        </button>
-      </form>
-      <p id="authMsg" class="text-xs text-rose-600 min-h-[1rem]"></p>
+<body>
+  <header>
+    <div class="brand">ANDREAS <span>WMS</span></div>
+    <div class="row">
+      <span id="connBadge" class="badge">Mode Lokal (Demo)</span>
+      <span id="userInfo" class="muted" style="color:var(--muted);font-size:0.88rem;"></span>
+      <button id="btnLogout" class="secondary hidden" style="width:auto;padding:6px 12px;">Keluar</button>
     </div>
-  </div>
+  </header>
 
-  <!-- MAIN APP -->
-  <div id="appScreen" class="hidden min-h-screen flex flex-col">
-    <header class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
-      <div>
-        <span class="font-bold text-lg">Andreas WMS</span>
-        <span id="userBadge" class="ml-2 text-xs bg-slate-700 px-2 py-0.5 rounded-full"></span>
+  <main class="container">
+    <!-- AUTH SECTION -->
+    <section id="authSection" class="card auth-box">
+      <div class="tabs">
+        <button type="button" id="tabLogin" class="tab active">Masuk</button>
+        <button type="button" id="tabRegister" class="tab">Daftar</button>
       </div>
-      <div class="flex items-center gap-2">
-        <button id="btnRefresh" type="button" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">Refresh</button>
-        <button id="btnLogout" type="button" class="text-xs bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-lg">Keluar</button>
+
+      <form id="authForm">
+        <div style="margin-bottom:10px;">
+          <label for="authEmail">Email</label>
+          <input id="authEmail" type="email" required placeholder="operator@gudang.local" />
+        </div>
+        <div style="margin-bottom:10px;">
+          <label for="authPassword">Password</label>
+          <input id="authPassword" type="password" required minlength="6" placeholder="Minimal 6 karakter" />
+        </div>
+        <div id="registerRoleWrap" class="hidden" style="margin-bottom:10px;">
+          <label for="authRole">Role (untuk profil)</label>
+          <select id="authRole">
+            <option value="operator">Operator Gudang</option>
+            <option value="admin">Admin / Supervisor</option>
+          </select>
+        </div>
+        <button type="submit" id="authSubmitBtn">Masuk ke WMS</button>
+      </form>
+
+      <div style="margin-top:12px;">
+        <button type="button" id="btnDemoBypass" class="secondary">Masuk Mode Demo Lokal (Tanpa Login)</button>
       </div>
-    </header>
+      <div id="authMsg" class="msg"></div>
+    </section>
 
-    <nav class="bg-white border-b px-4 flex gap-2 overflow-x-auto text-sm font-medium">
-      <button type="button" data-nav="dashboard" class="nav-btn py-3 px-3 border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Stok RM &amp; FG</button>
-      <button type="button" data-nav="in_rm" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">1. Inbound Impor (RM)</button>
-      <button type="button" data-nav="out_rm" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">2. Supply Produksi (RM)</button>
-      <button type="button" data-nav="in_fg" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">3. Inbound Produksi (FG)</button>
-      <button type="button" data-nav="out_fg" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">4. Outbound Kirim (FG)</button>
-      <button type="button" data-nav="master" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Master RM/FG &amp; Rak</button>
-      <button type="button" data-nav="history" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Riwayat</button>
-    </nav>
+    <!-- APP SECTION -->
+    <section id="appSection" class="hidden">
+      <div class="nav">
+        <button type="button" class="secondary" data-view="stock">Stok &amp; FIFO/FEFO</button>
+        <button type="button" class="secondary" data-view="tx">Transaksi (Inbound / Outbound)</button>
+        <button type="button" class="secondary" data-view="audit">Audit Trail</button>
+        <button type="button" class="secondary" data-view="users">Manajemen User</button>
+        <button type="button" id="btnExportCsv" class="success">Ekspor CSV</button>
+      </div>
 
-    <main class="p-4 max-w-6xl w-full mx-auto space-y-6 flex-1">
-      <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="card kpi"><div style="color:var(--muted);font-size:0.82rem;">Total SKU / Batch</div><div id="kpiSku" class="val">0</div></div>
+        <div class="card kpi"><div style="color:var(--muted);font-size:0.82rem;">Total Kuantitas</div><div id="kpiQty" class="val">0</div></div>
+        <div class="card kpi"><div style="color:var(--muted);font-size:0.82rem;">Near-ED / Low Stock</div><div id="kpiAlert" class="val">0</div></div>
+        <div class="card kpi"><div style="color:var(--muted);font-size:0.82rem;">Total Transaksi</div><div id="kpiTx" class="val">0</div></div>
+      </div>
 
-      <!-- DASHBOARD -->
-      <section id="page-dashboard" class="page space-y-4">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total Stok RM</div>
-            <div id="statRM" class="text-2xl font-bold text-blue-700 mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total Stok FG</div>
-            <div id="statFG" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Batch Aktif</div>
-            <div id="statBatches" class="text-2xl font-bold mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Exp ≤ 30 Hari</div>
-            <div id="statAlert" class="text-2xl font-bold text-amber-600 mt-1">0</div>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="flex gap-2">
-              <button type="button" data-zf="ALL" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-900 text-white">Semua</button>
-              <button type="button" data-zf="RM" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Raw Material (RM)</button>
-              <button type="button" data-zf="FG" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Finish Good (FG)</button>
-            </div>
-            <input id="searchBatch" type="text" placeholder="Cari SKU / Nama / Batch / Rak..." class="border rounded-xl px-3 py-1.5 text-sm w-full sm:w-72" />
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left">
-              <thead class="bg-slate-50 text-slate-600 border-b">
-                <tr>
-                  <th class="py-2 px-3">Tipe</th>
-                  <th class="py-2 px-3">SKU &amp; Barang</th>
-                  <th class="py-2 px-3">Batch / Lot</th>
-                  <th class="py-2 px-3">Rak</th>
-                  <th class="py-2 px-3">Masuk</th>
-                  <th class="py-2 px-3">Expired</th>
-                  <th class="py-2 px-3 text-right">Qty</th>
-                </tr>
-              </thead>
-              <tbody id="batchTableBody" class="divide-y"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- 1. INBOUND IMPOR (RM) -->
-      <section id="page-in_rm" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
-            <p class="text-xs text-slate-500">Auto-increment jika SKU RM + Batch + Rak sama.</p>
-          </div>
-          <form id="form-in_rm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="md:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Barang Raw Material (RM)</label>
-              <select id="in_rm_item" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">No. Batch / Lot Impor</label>
-              <input id="in_rm_batch" required placeholder="IMP-2026-001" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Rak Zona RM</label>
-              <select id="in_rm_loc" class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Supplier / Negara Asal</label>
-              <input id="in_rm_src" placeholder="Contoh: Supplier China" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">No. PIB / Invoice / PO</label>
-              <input id="in_rm_doc" placeholder="PIB-00123" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Masuk</label>
-              <input id="in_rm_date" type="date" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Expired (FEFO)</label>
-              <input id="in_rm_exp" type="date" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div class="md:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Qty Masuk</label>
-              <input id="in_rm_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div class="md:col-span-2">
-              <button class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">Simpan Inbound Impor (RM)</button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <!-- 2. SUPPLY PRODUKSI (OUT RM) -->
-      <section id="page-out_rm" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">2. Outbound Supply ke Produksi (RM)</h2>
-            <p class="text-xs text-slate-500">Rekomendasi otomatis FEFO lalu FIFO dari stok Raw Material.</p>
-          </div>
-          <form id="form-out_rm" class="space-y-3">
-            <div>
-              <label class="block text-xs font-semibold mb-1">Barang Raw Material (RM)</label>
-              <select id="out_rm_item" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Batch RM (FEFO/FIFO)</label>
-              <select id="out_rm_batch" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold mb-1">Line / Mesin Produksi</label>
-                <input id="out_rm_dst" placeholder="Line A / Mixer 1" class="w-full border rounded-xl px-3 py-2" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold mb-1">No. SPK / Work Order</label>
-                <input id="out_rm_doc" placeholder="WO-2026-01" class="w-full border rounded-xl px-3 py-2" />
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Qty Supply</label>
-              <input id="out_rm_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <button class="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-xl">Proses Supply Produksi</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- 3. INBOUND PRODUKSI (FG) -->
-      <section id="page-in_fg" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">3. Inbound Hasil Produksi (Finish Good)</h2>
-            <p class="text-xs text-slate-500">Barang jadi masuk ke area Finish Good + auto-increment batch sama.</p>
-          </div>
-          <form id="form-in_fg" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="md:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Barang Finish Good (FG)</label>
-              <select id="in_fg_item" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">No. Lot / Batch Produksi</label>
-              <input id="in_fg_batch" required placeholder="FG-2026-001" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Rak Zona Finish Good</label>
-              <select id="in_fg_loc" class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Asal Line Produksi</label>
-              <input id="in_fg_src" placeholder="Line A" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">No. Work Order / Laporan Hasil</label>
-              <input id="in_fg_doc" placeholder="LHP-2026-01" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Produksi / Masuk</label>
-              <input id="in_fg_date" type="date" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Expired (FEFO)</label>
-              <input id="in_fg_exp" type="date" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div class="md:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Qty Hasil Produksi</label>
-              <input id="in_fg_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div class="md:col-span-2">
-              <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl">Simpan ke Finish Good</button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <!-- 4. OUTBOUND KIRIM (FG) -->
-      <section id="page-out_fg" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">4. Outbound Pengiriman (Finish Good)</h2>
-            <p class="text-xs text-slate-500">Pengeluaran barang jadi ke customer sesuai urutan FEFO lalu FIFO.</p>
-          </div>
-          <form id="form-out_fg" class="space-y-3">
-            <div>
-              <label class="block text-xs font-semibold mb-1">Barang Finish Good (FG)</label>
-              <select id="out_fg_item" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Batch FG (FEFO/FIFO)</label>
-              <select id="out_fg_batch" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold mb-1">Customer / Ekspedisi</label>
-                <input id="out_fg_dst" placeholder="PT Customer / Truk Box" class="w-full border rounded-xl px-3 py-2" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold mb-1">No. DO / Surat Jalan</label>
-                <input id="out_fg_doc" placeholder="SJ-2026-01" class="w-full border rounded-xl px-3 py-2" />
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Qty Kirim</label>
-              <input id="out_fg_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <button class="w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-2.5 rounded-xl">Proses Pengiriman (FG)</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- MASTER -->
-      <section id="page-master" class="page hidden grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
-          <h2 class="font-semibold text-base">Tambah Master Barang (RM / FG)</h2>
-          <form id="itemForm" class="space-y-2.5">
-            <select id="itemTipe" class="w-full border rounded-xl px-3 py-2 text-sm">
-              <option value="RM">Raw Material (RM)</option>
-              <option value="FG">Finish Good (FG)</option>
+      <!-- VIEW: STOCK -->
+      <div id="view-stock" class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <h3 style="margin:0;">Daftar Stok (FIFO / FEFO)</h3>
+          <div class="row">
+            <input id="searchSku" placeholder="Cari SKU / Nama / Batch..." style="width:240px;" />
+            <select id="filterPolicy" style="width:140px;">
+              <option value="ALL">Semua Rotasi</option>
+              <option value="FIFO">FIFO</option>
+              <option value="FEFO">FEFO</option>
             </select>
-            <input id="itemSku" required placeholder="SKU / Barcode (unik)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="itemNama" required placeholder="Nama Barang" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <div class="grid grid-cols-2 gap-2">
-              <input id="itemKategori" placeholder="Kategori" class="border rounded-xl px-3 py-2 text-sm" />
-              <input id="itemSatuan" value="KG" placeholder="Satuan" class="border rounded-xl px-3 py-2 text-sm" />
-            </div>
-            <input id="itemMin" type="number" min="0" value="0" placeholder="Min Stok" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <button class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Barang</button>
-          </form>
+          </div>
         </div>
-
-        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
-          <h2 class="font-semibold text-base">Tambah Lokasi Rak (RM / FG)</h2>
-          <form id="locForm" class="space-y-2.5">
-            <select id="locZonaTipe" class="w-full border rounded-xl px-3 py-2 text-sm">
-              <option value="RM">Zona Raw Material (RM)</option>
-              <option value="FG">Zona Finish Good (FG)</option>
-            </select>
-            <input id="locKode" required placeholder="Kode Rak (contoh: RM-A-01)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="locZona" placeholder="Keterangan Zona (Cold / Dry)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <button class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Rak</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- HISTORY -->
-      <section id="page-history" class="page hidden bg-white rounded-xl shadow-sm p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold text-base">Riwayat Mutasi (Impor, Supply, Produksi, Kirim)</h2>
-          <button id="btnExportCsv" type="button" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg">Export CSV</button>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left">
-            <thead class="bg-slate-50 text-slate-600 border-b">
+        <div class="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <th class="py-2 px-3">Waktu</th>
-                <th class="py-2 px-3">Alur</th>
-                <th class="py-2 px-3">Barang</th>
-                <th class="py-2 px-3">Batch</th>
-                <th class="py-2 px-3 text-right">Qty</th>
-                <th class="py-2 px-3">Pihak / Dokumen</th>
+                <th>Barcode / SKU</th>
+                <th>Nama Barang</th>
+                <th>Kategori</th>
+                <th>Batch</th>
+                <th>ED</th>
+                <th>Rotasi</th>
+                <th>Qty</th>
+                <th>Lokasi</th>
               </tr>
             </thead>
-            <tbody id="historyTableBody" class="divide-y"></tbody>
+            <tbody id="stockBody"></tbody>
           </table>
         </div>
-      </section>
-    </main>
-  </div>
+      </div>
+
+      <!-- VIEW: TRANSACTIONS -->
+      <div id="view-tx" class="card hidden">
+        <h3 style="margin-top:0;">Catat Transaksi Gudang</h3>
+        <form id="txForm">
+          <div class="grid-2">
+            <div>
+              <label for="txType">Jenis Transaksi</label>
+              <select id="txType">
+                <option value="IN_RAW">Penerimaan Bahan Baku (Impor/Lokal)</option>
+                <option value="OUT_PROD">Supply ke Produksi</option>
+                <option value="IN_FG">Penerimaan Barang Jadi</option>
+                <option value="OUT_SHIP">Pengiriman Produk Akhir</option>
+              </select>
+            </div>
+            <div>
+              <label for="txBarcode">Barcode / SKU (Scan USB atau Ketik)</label>
+              <div class="row">
+                <input id="txBarcode" required placeholder="Contoh: RM-001" style="flex:1;" />
+                <button type="button" id="btnFocusScan" class="secondary" style="width:auto;">Fokus Scan</button>
+              </div>
+            </div>
+            <div>
+              <label for="txName">Nama Barang</label>
+              <input id="txName" required placeholder="Contoh: Resin Medis Grade A" />
+            </div>
+            <div>
+              <label for="txCategory">Kategori</label>
+              <select id="txCategory">
+                <option value="Bahan Baku">Bahan Baku</option>
+                <option value="Barang Jadi">Barang Jadi</option>
+                <option value="Packaging">Packaging</option>
+              </select>
+            </div>
+            <div>
+              <label for="txBatch">Nomor Batch / Lot</label>
+              <input id="txBatch" placeholder="LOT-2026-01" />
+            </div>
+            <div>
+              <label for="txEd">Tanggal Expired (untuk FEFO)</label>
+              <input id="txEd" type="date" />
+            </div>
+            <div>
+              <label for="txPolicy">Kebijakan Rotasi</label>
+              <select id="txPolicy">
+                <option value="FIFO">FIFO</option>
+                <option value="FEFO">FEFO</option>
+              </select>
+            </div>
+            <div>
+              <label for="txQty">Kuantitas</label>
+              <input id="txQty" type="number" min="1" required value="10" />
+            </div>
+            <div>
+              <label for="txLoc">Lokasi Rak / Zona</label>
+              <input id="txLoc" placeholder="ZONA-A1" />
+            </div>
+            <div>
+              <label for="txRef">No. Dokumen / Catatan</label>
+              <input id="txRef" placeholder="PO / SJ / BC-2.0" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit" class="success">Simpan &amp; Update Stok</button>
+          </div>
+        </form>
+        <div id="txMsg" class="msg"></div>
+      </div>
+
+      <!-- VIEW: AUDIT -->
+      <div id="view-audit" class="card hidden">
+        <h3 style="margin-top:0;">Audit Trail &amp; Riwayat Transaksi</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>User</th>
+                <th>Jenis</th>
+                <th>SKU</th>
+                <th>Batch</th>
+                <th>Qty</th>
+                <th>Referensi</th>
+              </tr>
+            </thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- VIEW: USERS -->
+      <div id="view-users" class="card hidden">
+        <h3 style="margin-top:0;">Manajemen User (Ringkasan Sesi &amp; Role)</h3>
+        <p style="color:var(--muted);margin-top:0;">
+          Untuk mengelola daftar penuh akun Auth, pastikan tabel <code>profiles</code> aktif di Supabase dengan RLS yang sesuai.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <script>
     const SUPABASE_URL = "https://alvevyizavywskrfnuqr.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_PIThETfpYUrgoX--qk8BiA_bN8b6fvE";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    // Isi anon key jika ingin koneksi langsung ke Supabase; jika kosong, otomatis pakai mode lokal.
+    const SUPABASE_ANON_KEY = "";
 
-    let state = { user: null, profile: null, items: [], locations: [], batches: [], movements: [] };
+    const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    const STORAGE_KEY = "andreas_wms_state_v1";
     let authMode = "login";
-    let zoneFilter = "ALL";
+    let currentUser = null;
 
-    function toast(msg, isErr = false) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.className = `fixed bottom-4 right-4 z-50 text-white text-sm px-4 py-3 rounded-xl shadow-lg ${isErr ? "bg-rose-600" : "bg-slate-900"}`;
-      el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 3000);
+    const defaultState = {
+      stocks: [
+        { id: "1", sku: "RM-001", name: "Bahan Baku Impor A", category: "Bahan Baku", batch: "LOT-A1", ed: "2027-06-30", policy: "FEFO", qty: 120, location: "RCV-01", created_at: "2026-12-01T08:00:00Z" },
+        { id: "2", sku: "FG-101", name: "Produk Akhir X", category: "Barang Jadi", batch: "FG-01", ed: "2028-01-15", policy: "FIFO", qty: 45, location: "WH-B2", created_at: "2026-12-05T09:30:00Z" }
+      ],
+      logs: []
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          stocks: Array.isArray(parsed.stocks) ? parsed.stocks : [],
+          logs: Array.isArray(parsed.logs) ? parsed.logs : []
+        };
+      } catch {
+        return structuredClone(defaultState);
+      }
     }
 
-    function switchAuthTab(mode) {
+    function saveState(state) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showMsg(el, text, isErr = false) {
+      el.textContent = text;
+      el.className = "msg show " + (isErr ? "err" : "ok");
+    }
+
+    function setAuthTab(mode) {
       authMode = mode;
-      document.getElementById("nameField").classList.toggle("hidden", mode === "login");
-      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Masuk" : "Daftar Akun";
-      document.getElementById("tabLogin").className = mode === "login" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
-      document.getElementById("tabRegister").className = mode === "register" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
-      document.getElementById("authMsg").textContent = "";
+      const isLogin = mode === "login";
+      document.getElementById("tabLogin").classList.toggle("active", isLogin);
+      document.getElementById("tabRegister").classList.toggle("active", !isLogin);
+      document.getElementById("registerRoleWrap").classList.toggle("hidden", isLogin);
+      document.getElementById("authSubmitBtn").textContent = isLogin ? "Masuk ke WMS" : "Daftar Akun";
+      document.getElementById("authMsg").className = "msg";
     }
 
-    document.getElementById("tabLogin").addEventListener("click", () => switchAuthTab("login"));
-    document.getElementById("tabRegister").addEventListener("click", () => switchAuthTab("register"));
+    function enterApp(user) {
+      currentUser = user;
+      document.getElementById("authSection").classList.add("hidden");
+      document.getElementById("appSection").classList.remove("hidden");
+      document.getElementById("btnLogout").classList.remove("hidden");
+      document.getElementById("userInfo").textContent = `${user.email} (${user.role || "operator"})`;
+      document.getElementById("connBadge").textContent = sb ? "Supabase Connected" : "Mode Lokal (Demo)";
+      renderAll();
+    }
+
+    function leaveApp() {
+      currentUser = null;
+      document.getElementById("appSection").classList.add("hidden");
+      document.getElementById("authSection").classList.remove("hidden");
+      document.getElementById("btnLogout").classList.add("hidden");
+      document.getElementById("userInfo").textContent = "";
+    }
+
+    function getSortedStocks(stocks) {
+      const copy = [...stocks];
+      copy.sort((a, b) => {
+        if (a.policy === "FEFO" && b.policy === "FEFO") {
+          return (a.ed || "9999-12-31").localeCompare(b.ed || "9999-12-31");
+        }
+        return (a.created_at || "").localeCompare(b.created_at || "");
+      });
+      return copy;
+    }
+
+    function renderAll() {
+      const state = loadState();
+      const q = document.getElementById("searchSku").value.trim().toLowerCase();
+      const pol = document.getElementById("filterPolicy").value;
+
+      const sorted = getSortedStocks(state.stocks).filter(item => {
+        const matchPolicy = pol === "ALL" || item.policy === pol;
+        const matchQ = !q || [item.sku, item.name, item.batch, item.location].some(v => (v || "").toLowerCase().includes(q));
+        return matchPolicy && matchQ;
+      });
+
+      const now = new Date();
+      const soonLimit = new Date(now.getTime() + 30 * 86400000);
+      const alerts = state.stocks.filter(s => {
+        const lowQty = Number(s.qty) <= 15;
+        const nearEd = s.ed && new Date(s.ed) <= soonLimit;
+        return lowQty || nearEd;
+      }).length;
+
+      document.getElementById("kpiSku").textContent = state.stocks.length;
+      document.getElementById("kpiQty").textContent = state.stocks.reduce((acc, s) => acc + Number(s.qty || 0), 0);
+      document.getElementById("kpiAlert").textContent = alerts;
+      document.getElementById("kpiTx").textContent = state.logs.length;
+
+      const stockBody = document.getElementById("stockBody");
+      stockBody.innerHTML = sorted.map(s => {
+        const isLow = Number(s.qty) <= 15;
+        const badgeClass = isLow ? "badge danger" : "badge";
+        return `
+          <tr>
+            <td><strong>${esc(s.sku)}</strong></td>
+            <td>${esc(s.name)}</td>
+            <td>${esc(s.category)}</td>
+            <td>${esc(s.batch || "-")}</td>
+            <td>${esc(s.ed || "-")}</td>
+            <td><span class="badge">${esc(s.policy)}</span></td>
+            <td><span class="${badgeClass}">${Number(s.qty)}</span></td>
+            <td>${esc(s.location || "-")}</td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="8" style="color:var(--muted);">Belum ada data stok.</td></tr>`;
+
+      const auditBody = document.getElementById("auditBody");
+      auditBody.innerHTML = [...state.logs].reverse().map(l => `
+        <tr>
+          <td>${new Date(l.time).toLocaleString("id-ID")}</td>
+          <td>${esc(l.user)}</td>
+          <td>${esc(l.type)}</td>
+          <td>${esc(l.sku)}</td>
+          <td>${esc(l.batch || "-")}</td>
+          <td>${Number(l.qty)}</td>
+          <td>${esc(l.ref || "-")}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="7" style="color:var(--muted);">Belum ada transaksi.</td></tr>`;
+
+      const usersBody = document.getElementById("usersBody");
+      usersBody.innerHTML = currentUser ? `
+        <tr>
+          <td>${esc(currentUser.email)}</td>
+          <td>${esc(currentUser.role || "operator")}</td>
+          <td><span class="badge">Aktif</span></td>
+        </tr>
+      ` : "";
+    }
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function exportCsv() {
+      const state = loadState();
+      const headers = ["sku", "name", "category", "batch", "ed", "policy", "qty", "location"];
+      const rows = state.stocks.map(s => headers.map(h => `"${String(s[h] ?? "").replace(/"/g, '""')}"`).join(","));
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `andreas-wms-stok-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Event Listeners (tanpa inline handler yang rawan blokir)
+    document.getElementById("tabLogin").addEventListener("click", () => setAuthTab("login"));
+    document.getElementById("tabRegister").addEventListener("click", () => setAuthTab("register"));
 
     document.getElementById("authForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("authEmail").value.trim();
       const password = document.getElementById("authPassword").value;
-      const nama = document.getElementById("authNama").value.trim() || email.split("@")[0];
+      const role = document.getElementById("authRole").value;
       const msgEl = document.getElementById("authMsg");
-      msgEl.className = "text-xs text-rose-600 min-h-[1rem]";
-      msgEl.textContent = "";
 
-      if (authMode === "login") {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) msgEl.text
+      if (!sb) {
+        enterApp({ email, role: authMode === "register" ? role : "operator" });
+        return;
+      }
+
+      try {
+        if (authMode === "login") {
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          enterApp({ email: data.user.email, role: data.user.user_metadata?.role || "operator" });
+        } else {
+          const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: { data: { role } }
+          });
+          if (error) throw error;
+          showMsg(msgEl, "Akun terdaftar. Cek email verifikasi jika diaktifkan di Supabase.");
+          if (data.session) {
+            enterApp({ email: data.user.email, role });
+          }
+        }
+      } catch (err) {
+        showMsg(msgEl, err.message || "Gagal autentikasi.", true);
+      }
+    });
+
+    document.getElementById("btnDemoBypass").addEventListener("click", () => {
+      enterApp({ email: "demo@andreas-wms.local", role: "admin" });
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", async () => {
+      if (sb) await sb.auth.signOut().catch(() => {});
+      leaveApp();
+    });
+
+    document.querySelectorAll(".nav button[data-view]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.view;
+        ["stock", "tx", "audit", "users"].forEach(v => {
+          document.getElementById("view-" + v).classList.toggle("hidden", v !== target);
+        });
+      });
+    });
+
+    document.getElementById("btnFocusScan").addEventListener("click", () => {
+      const inp = document.getElementById("txBarcode");
+      inp.focus();
+      inp.select();
+    });
+
+    document.getElementById("txForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("txMsg");
+      const type = document.getElementById("txType").value;
+      const sku = document.getElementById("txBarcode").value.trim().toUpperCase();
+      const name = document.getElementById("txName").value.trim();
+      const category = document.getElementById("txCategory").value;
+      const batch = document.getElementById("txBatch").value.trim() || "DEFAULT";
+      const ed = document.getElementById("txEd").value;
+      const policy = document.getElementById("txPolicy").value;
+      const qty = Number(document.getElementById("txQty").value);
+      const location = document.getElementById("txLoc").value.trim() || "MAIN";
+      const ref = document.getElementById("txRef").value.trim();
+
+      const isOut = type === "OUT_PROD" || type === "OUT_SHIP";
+      const state = loadState();
+      const idx = state.stocks.findIndex(s => s.sku === sku && (s.batch || "DEFAULT") === batch);
+
+      if (isOut) {
+        if (idx === -1 || Number(state.stocks[idx].qty) < qty) {
+          showMsg(msgEl, "Stok tidak mencukupi untuk transaksi keluar.", true);
+          return;
+        }
+        state.stocks[idx].qty = Number(state.stocks[idx].qty) - qty;
+      } else {
+        if (idx >= 0) {
+          state.stocks[idx].qty = Number(state.stocks[idx].qty) + qty;
+          state.stocks[idx].location = location;
+          if (ed) state.stocks[idx].ed = ed;
+        } else {
+          state.stocks.push({
+            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+            sku, name, category, batch, ed, policy, qty, location,
+            created_at: new Date().toISOString()
+          });
+        }
+      }
+
+      state.logs.push({
+        time: new Date().toISOString(),
+        user: currentUser?.email || "system",
+        type, sku, batch, qty: isOut ? -qty : qty, ref
+      });
+
+      saveState(state);
+      renderAll();
+      showMsg(msgEl, `Transaksi ${type} untuk ${sku} berhasil disimpan.`);
+      e.target.reset();
+      document.getElementById("txQty").value = "10";
+    });
+
+    document.getElementById("searchSku").addEventListener("input", renderAll);
+    document.getElementById("filterPolicy").addEventListener("change", renderAll);
+    document.getElementById("btnExportCsv").addEventListener("click", exportCsv);
+  </script>
+</body>
+</html>
