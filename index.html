@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Andreas WMS — FIFO / FEFO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- AUTH SCREEN -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 space-y-5">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">Andreas WMS</h1>
+        <p class="text-sm text-slate-500">Warehouse Management System • FIFO & FEFO</p>
+      </div>
+      <div class="flex gap-2 bg-slate-100 p-1 rounded-xl text-sm font-medium">
+        <button id="tabLogin" onclick="switchAuthTab('login')" class="flex-1 py-2 rounded-lg bg-white shadow">Masuk</button>
+        <button id="tabRegister" onclick="switchAuthTab('register')" class="flex-1 py-2 rounded-lg text-slate-600">Daftar</button>
+      </div>
+      <form id="authForm" class="space-y-3">
+        <div id="nameField" class="hidden">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+          <input id="authNama" type="text" class="w-full border rounded-xl px-3 py-2" placeholder="Contoh: Andrias" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+          <input id="authEmail" type="email" required class="w-full border rounded-xl px-3 py-2" placeholder="operator@gudang.com" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="authPassword" type="password" required class="w-full border rounded-xl px-3 py-2" placeholder="Minimal 6 karakter" />
+        </div>
+        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">
+          Lanjutkan
+        </button>
+      </form>
+      <p id="authMsg" class="text-xs text-rose-600 min-h-[1rem]"></p>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <header class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
+      <div>
+        <span class="font-bold text-lg">Andreas WMS</span>
+        <span id="userBadge" class="ml-2 text-xs bg-slate-700 px-2 py-0.5 rounded-full"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="refreshAll()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">Refresh</button>
+        <button onclick="logout()" class="text-xs bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-lg">Keluar</button>
+      </div>
+    </header>
+
+    <nav class="bg-white border-b px-4 flex gap-2 overflow-x-auto text-sm font-medium">
+      <button data-nav="dashboard" onclick="showPage('dashboard')" class="nav-btn py-3 px-3 border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Dashboard & Batch</button>
+      <button data-nav="inbound" onclick="showPage('inbound')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Inbound (+)</button>
+      <button data-nav="outbound" onclick="showPage('outbound')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Outbound (-)</button>
+      <button data-nav="master" onclick="showPage('master')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Master Barang & Rak</button>
+      <button data-nav="history" onclick="showPage('history')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Riwayat</button>
+    </nav>
+
+    <main class="p-4 max-w-6xl w-full mx-auto space-y-6 flex-1">
+      <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
+
+      <!-- DASHBOARD -->
+      <section id="page-dashboard" class="page space-y-4">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Total SKU</div>
+            <div id="statItems" class="text-2xl font-bold mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Total Batch Aktif</div>
+            <div id="statBatches" class="text-2xl font-bold mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Total Stok (Qty)</div>
+            <div id="statQty" class="text-2xl font-bold mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Low Stock / Exp Dekat</div>
+            <div id="statAlert" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="font-semibold text-base">Daftar Stok Batch (Urut FEFO → FIFO)</h2>
+            <input id="searchBatch" oninput="renderBatches()" type="text" placeholder="Cari SKU / Nama / Batch / Rak..." class="border rounded-xl px-3 py-1.5 text-sm w-full sm:w-72" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th class="py-2 px-3">SKU & Barang</th>
+                  <th class="py-2 px-3">No. Batch / Seri</th>
+                  <th class="py-2 px-3">Rak</th>
+                  <th class="py-2 px-3">Masuk</th>
+                  <th class="py-2 px-3">Expired</th>
+                  <th class="py-2 px-3 text-right">Qty</th>
+                </tr>
+              </thead>
+              <tbody id="batchTableBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- INBOUND -->
+      <section id="page-inbound" class="page hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-semibold text-lg">Inbound (Barang Masuk)</h2>
+              <p class="text-xs text-slate-500">Kombinasi Barang + Batch/Seri + Rak yang sama akan otomatis menambah Qty.</p>
+            </div>
+            <button type="button" onclick="toggleScanner('in')" class="text-xs bg-slate-800 text-white px-3 py-2 rounded-lg">Scan QR/Barcode</button>
+          </div>
+          <div id="scanner-in" class="hidden rounded-xl overflow-hidden border"></div>
+
+          <form id="inboundForm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="md:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Barang (SKU)</label>
+              <select id="inItem" required class="w-full border rounded-xl px-3 py-2"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Nomor Batch / Seri</label>
+              <input id="inBatch" required type="text" placeholder="Contoh: BATCH-001" class="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-
