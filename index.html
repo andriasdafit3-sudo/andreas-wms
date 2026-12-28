@@ -1,128 +1,28 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Andreas WMS Manufaktur — FIFO / FEFO</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://unpkg.com/html5-qrcode"></script>
-</head>
-<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <script>
+    const SUPABASE_URL = "https://alvevyizavywskrfnuqr.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_PIThETfpYUrgoX--qk8BiA_bN8b6fvE";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  <!-- AUTH SCREEN -->
-  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 space-y-5">
-      <div>
-        <h1 class="text-2xl font-bold text-slate-900">Andreas WMS</h1>
-        <p class="text-sm text-slate-500">Manufaktur • Impor RM → Produksi → Finish Good → Kirim</p>
-      </div>
-      <div class="flex gap-2 bg-slate-100 p-1 rounded-xl text-sm font-medium">
-        <button id="tabLogin" type="button" onclick="switchAuthTab('login')" class="flex-1 py-2 rounded-lg bg-white shadow">Masuk</button>
-        <button id="tabRegister" type="button" onclick="switchAuthTab('register')" class="flex-1 py-2 rounded-lg text-slate-600">Daftar</button>
-      </div>
-      <form id="authForm" class="space-y-3">
-        <div id="nameField" class="hidden">
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap</label>
-          <input id="authNama" type="text" class="w-full border rounded-xl px-3 py-2" placeholder="Contoh: Andrias" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
-          <input id="authEmail" type="email" required class="w-full border rounded-xl px-3 py-2" placeholder="operator@gudang.com" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
-          <input id="authPassword" type="password" required minlength="6" class="w-full border rounded-xl px-3 py-2" placeholder="Minimal 6 karakter" />
-        </div>
-        <button id="authSubmitBtn" type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">
-          Masuk
-        </button>
-      </form>
-      <p id="authMsg" class="text-xs text-rose-600 min-h-[1rem]"></p>
-    </div>
-  </div>
+    let authMode = "login";
+    const tabLogin = document.getElementById("tabLogin");
+    const tabRegister = document.getElementById("tabRegister");
+    const nameField = document.getElementById("nameField");
+    const authSubmitBtn = document.getElementById("authSubmitBtn");
+    const authMsg = document.getElementById("authMsg");
 
-  <!-- MAIN APP -->
-  <div id="appScreen" class="hidden min-h-screen flex flex-col">
-    <header class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
-      <div>
-        <span class="font-bold text-lg">Andreas WMS</span>
-        <span id="userBadge" class="ml-2 text-xs bg-slate-700 px-2 py-0.5 rounded-full"></span>
-      </div>
-      <div class="flex items-center gap-2">
-        <button type="button" onclick="refreshAll()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">Refresh</button>
-        <button type="button" onclick="logout()" class="text-xs bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-lg">Keluar</button>
-      </div>
-    </header>
+    function switchAuthTab(mode) {
+      authMode = mode;
+      nameField.classList.toggle("hidden", mode === "login");
+      authSubmitBtn.textContent = mode === "login" ? "Masuk" : "Daftar Akun";
+      tabLogin.className = mode === "login"
+        ? "flex-1 py-2 rounded-lg bg-white shadow"
+        : "flex-1 py-2 rounded-lg text-slate-600";
+      tabRegister.className = mode === "register"
+        ? "flex-1 py-2 rounded-lg bg-white shadow"
+        : "flex-1 py-2 rounded-lg text-slate-600";
+      authMsg.textContent = "";
+    }
 
-    <nav class="bg-white border-b px-4 flex gap-2 overflow-x-auto text-sm font-medium">
-      <button type="button" data-nav="dashboard" onclick="showPage('dashboard')" class="nav-btn py-3 px-3 border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Stok RM &amp; FG</button>
-      <button type="button" data-nav="in_rm" onclick="showPage('in_rm')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">1. Inbound Impor (RM)</button>
-      <button type="button" data-nav="out_rm" onclick="showPage('out_rm')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">2. Supply Produksi (RM)</button>
-      <button type="button" data-nav="in_fg" onclick="showPage('in_fg')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">3. Inbound Produksi (FG)</button>
-      <button type="button" data-nav="out_fg" onclick="showPage('out_fg')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">4. Outbound Kirim (FG)</button>
-      <button type="button" data-nav="master" onclick="showPage('master')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Master RM/FG &amp; Rak</button>
-      <button type="button" data-nav="history" onclick="showPage('history')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Riwayat</button>
-    </nav>
-
-    <main class="p-4 max-w-6xl w-full mx-auto space-y-6 flex-1">
-      <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
-
-      <!-- DASHBOARD -->
-      <section id="page-dashboard" class="page space-y-4">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total Stok RM</div>
-            <div id="statRM" class="text-2xl font-bold text-blue-700 mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total Stok FG</div>
-            <div id="statFG" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Batch Aktif</div>
-            <div id="statBatches" class="text-2xl font-bold mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Exp ≤ 30 Hari</div>
-            <div id="statAlert" class="text-2xl font-bold text-amber-600 mt-1">0</div>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="flex gap-2">
-              <button type="button" onclick="setZoneFilter('ALL')" id="zf-ALL" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-900 text-white">Semua</button>
-              <button type="button" onclick="setZoneFilter('RM')" id="zf-RM" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Raw Material (RM)</button>
-              <button type="button" onclick="setZoneFilter('FG')" id="zf-FG" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Finish Good (FG)</button>
-            </div>
-            <input id="searchBatch" oninput="renderBatches()" type="text" placeholder="Cari SKU / Nama / Batch / Rak..." class="border rounded-xl px-3 py-1.5 text-sm w-full sm:w-72" />
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left">
-              <thead class="bg-slate-50 text-slate-600 border-b">
-                <tr>
-                  <th class="py-2 px-3">Tipe</th>
-                  <th class="py-2 px-3">SKU &amp; Barang</th>
-                  <th class="py-2 px-3">Batch / Lot</th>
-                  <th class="py-2 px-3">Rak</th>
-                  <th class="py-2 px-3">Masuk</th>
-                  <th class="py-2 px-3">Expired</th>
-                  <th class="py-2 px-3 text-right">Qty</th>
-                </tr>
-              </thead>
-              <tbody id="batchTableBody" class="divide-y"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- 1. INBOUND IMPOR (RM) -->
-      <section id="page-in_rm" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div class="flex items-center justify-between">
-            <div>
-              <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
-              <p class="text-xs text-slate-500">Auto-increment jika SKU RM + Batch + Rak sama.</p>
-            </div>
-            <button type="button" onclick="toggleScanner('in_rm')" class="text-xs bg-slate-800 text-white px-3 py-2 rounded-lg">Scan
+    tabLogin.addEventListener("click", () => switchAuthTab("login"));
+    tabRegister.addEventListener("click", () => switchAuthTab("register"));
+  </script>
