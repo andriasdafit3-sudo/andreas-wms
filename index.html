@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Andreas WMS — FIFO / FEFO</title>
+  <title>Andreas WMS Manufaktur — FIFO / FEFO</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode"></script>
@@ -15,7 +15,7 @@
     <div class="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 space-y-5">
       <div>
         <h1 class="text-2xl font-bold text-slate-900">Andreas WMS</h1>
-        <p class="text-sm text-slate-500">Warehouse Management System • FIFO &amp; FEFO</p>
+        <p class="text-sm text-slate-500">Manufaktur • Impor RM → Produksi → Finish Good → Kirim</p>
       </div>
       <div class="flex gap-2 bg-slate-100 p-1 rounded-xl text-sm font-medium">
         <button id="tabLogin" type="button" onclick="switchAuthTab('login')" class="flex-1 py-2 rounded-lg bg-white shadow">Masuk</button>
@@ -32,7 +32,7 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
-          <input id="authPassword" type="password" required class="w-full border rounded-xl px-3 py-2" placeholder="Minimal 6 karakter" />
+          <input id="authPassword" type="password" required minlength="6" class="w-full border rounded-xl px-3 py-2" placeholder="Minimal 6 karakter" />
         </div>
         <button id="authSubmitBtn" type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl">
           Masuk
@@ -56,10 +56,12 @@
     </header>
 
     <nav class="bg-white border-b px-4 flex gap-2 overflow-x-auto text-sm font-medium">
-      <button type="button" data-nav="dashboard" onclick="showPage('dashboard')" class="nav-btn py-3 px-3 border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Dashboard &amp; Batch</button>
-      <button type="button" data-nav="inbound" onclick="showPage('inbound')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Inbound (+)</button>
-      <button type="button" data-nav="outbound" onclick="showPage('outbound')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Outbound (-)</button>
-      <button type="button" data-nav="master" onclick="showPage('master')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Master Barang &amp; Rak</button>
+      <button type="button" data-nav="dashboard" onclick="showPage('dashboard')" class="nav-btn py-3 px-3 border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">Stok RM &amp; FG</button>
+      <button type="button" data-nav="in_rm" onclick="showPage('in_rm')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">1. Inbound Impor (RM)</button>
+      <button type="button" data-nav="out_rm" onclick="showPage('out_rm')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">2. Supply Produksi (RM)</button>
+      <button type="button" data-nav="in_fg" onclick="showPage('in_fg')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">3. Inbound Produksi (FG)</button>
+      <button type="button" data-nav="out_fg" onclick="showPage('out_fg')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">4. Outbound Kirim (FG)</button>
+      <button type="button" data-nav="master" onclick="showPage('master')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Master RM/FG &amp; Rak</button>
       <button type="button" data-nav="history" onclick="showPage('history')" class="nav-btn py-3 px-3 border-b-2 border-transparent text-slate-600 whitespace-nowrap">Riwayat</button>
     </nav>
 
@@ -70,34 +72,39 @@
       <section id="page-dashboard" class="page space-y-4">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total SKU</div>
-            <div id="statItems" class="text-2xl font-bold mt-1">0</div>
+            <div class="text-xs text-slate-500">Total Stok RM</div>
+            <div id="statRM" class="text-2xl font-bold text-blue-700 mt-1">0</div>
           </div>
           <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total Batch Aktif</div>
+            <div class="text-xs text-slate-500">Total Stok FG</div>
+            <div id="statFG" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
+          </div>
+          <div class="bg-white p-4 rounded-xl shadow-sm">
+            <div class="text-xs text-slate-500">Batch Aktif</div>
             <div id="statBatches" class="text-2xl font-bold mt-1">0</div>
           </div>
           <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Total Stok (Qty)</div>
-            <div id="statQty" class="text-2xl font-bold mt-1">0</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl shadow-sm">
-            <div class="text-xs text-slate-500">Low Stock / Exp Dekat</div>
+            <div class="text-xs text-slate-500">Exp ≤ 30 Hari</div>
             <div id="statAlert" class="text-2xl font-bold text-amber-600 mt-1">0</div>
           </div>
         </div>
 
         <div class="bg-white rounded-xl shadow-sm p-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h2 class="font-semibold text-base">Daftar Stok Batch (Urut FEFO → FIFO)</h2>
+            <div class="flex gap-2">
+              <button type="button" onclick="setZoneFilter('ALL')" id="zf-ALL" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-900 text-white">Semua</button>
+              <button type="button" onclick="setZoneFilter('RM')" id="zf-RM" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Raw Material (RM)</button>
+              <button type="button" onclick="setZoneFilter('FG')" id="zf-FG" class="zf-btn text-xs px-3 py-1.5 rounded-lg bg-slate-100">Finish Good (FG)</button>
+            </div>
             <input id="searchBatch" oninput="renderBatches()" type="text" placeholder="Cari SKU / Nama / Batch / Rak..." class="border rounded-xl px-3 py-1.5 text-sm w-full sm:w-72" />
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
               <thead class="bg-slate-50 text-slate-600 border-b">
                 <tr>
+                  <th class="py-2 px-3">Tipe</th>
                   <th class="py-2 px-3">SKU &amp; Barang</th>
-                  <th class="py-2 px-3">No. Batch / Seri</th>
+                  <th class="py-2 px-3">Batch / Lot</th>
                   <th class="py-2 px-3">Rak</th>
                   <th class="py-2 px-3">Masuk</th>
                   <th class="py-2 px-3">Expired</th>
@@ -110,462 +117,12 @@
         </div>
       </section>
 
-      <!-- INBOUND -->
-      <section id="page-inbound" class="page hidden space-y-4">
+      <!-- 1. INBOUND IMPOR (RM) -->
+      <section id="page-in_rm" class="page hidden">
         <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h2 class="font-semibold text-lg">Inbound (Barang Masuk)</h2>
-              <p class="text-xs text-slate-500">Kombinasi Barang + Batch/Seri + Rak yang sama akan otomatis menambah Qty.</p>
+              <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
+              <p class="text-xs text-slate-500">Auto-increment jika SKU RM + Batch + Rak sama.</p>
             </div>
-            <button type="button" onclick="toggleScanner('in')" class="text-xs bg-slate-800 text-white px-3 py-2 rounded-lg">Scan QR/Barcode</button>
-          </div>
-          <div id="scanner-in" class="hidden rounded-xl overflow-hidden border"></div>
-
-          <form id="inboundForm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="md:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Barang (SKU)</label>
-              <select id="inItem" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Nomor Batch / Seri</label>
-              <input id="inBatch" required type="text" placeholder="Contoh: BATCH-001" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Lokasi Rak</label>
-              <select id="inLocation" class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Masuk</label>
-              <input id="inDate" type="date" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Expired (FEFO)</label>
-              <input id="inExpired" type="date" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Qty Masuk</label>
-              <input id="inQty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Referensi (PO / SJ)</label>
-              <input id="inRef" type="text" placeholder="PO-2026-01" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div class="md:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Catatan</label>
-              <input id="inNote" type="text" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <div class="md:col-span-2">
-              <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl">
-                Simpan Inbound
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <!-- OUTBOUND -->
-      <section id="page-outbound" class="page hidden space-y-4">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div class="flex items-center justify-between">
-            <div>
-              <h2 class="font-semibold text-lg">Outbound (Barang Keluar)</h2>
-              <p class="text-xs text-slate-500">Batch diurutkan otomatis dari Expired terdekat (FEFO) lalu Masuk terlama (FIFO).</p>
-            </div>
-            <button type="button" onclick="toggleScanner('out')" class="text-xs bg-slate-800 text-white px-3 py-2 rounded-lg">Scan QR/Barcode</button>
-          </div>
-          <div id="scanner-out" class="hidden rounded-xl overflow-hidden border"></div>
-
-          <form id="outboundForm" class="space-y-3">
-            <div>
-              <label class="block text-xs font-semibold mb-1">Barang (SKU)</label>
-              <select id="outItem" onchange="populateOutBatches()" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Pilih Batch (Rekomendasi FEFO/FIFO)</label>
-              <select id="outBatch" required class="w-full border rounded-xl px-3 py-2"></select>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold mb-1">Qty Keluar</label>
-                <input id="outQty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold mb-1">Referensi (SO / DO)</label>
-                <input id="outRef" type="text" placeholder="DO-2026-01" class="w-full border rounded-xl px-3 py-2" />
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Catatan</label>
-              <input id="outNote" type="text" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <button type="submit" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-2.5 rounded-xl">
-              Proses Outbound
-            </button>
-          </form>
-        </div>
-      </section>
-
-      <!-- MASTER -->
-      <section id="page-master" class="page hidden grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
-          <h2 class="font-semibold text-base">Tambah Master Barang</h2>
-          <form id="itemForm" class="space-y-2.5">
-            <input id="itemSku" required placeholder="SKU / Barcode (unik)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="itemNama" required placeholder="Nama Barang" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <div class="grid grid-cols-2 gap-2">
-              <input id="itemKategori" placeholder="Kategori" class="border rounded-xl px-3 py-2 text-sm" />
-              <input id="itemSatuan" value="PCS" placeholder="Satuan" class="border rounded-xl px-3 py-2 text-sm" />
-            </div>
-            <input id="itemMin" type="number" min="0" value="0" placeholder="Min Stok" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <button class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Barang</button>
-          </form>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
-          <h2 class="font-semibold text-base">Tambah Lokasi Rak</h2>
-          <form id="locForm" class="space-y-2.5">
-            <input id="locKode" required placeholder="Kode Rak (contoh: A-01-01)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="locZona" placeholder="Zona (contoh: Cold / Dry)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="locKet" placeholder="Keterangan" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <button class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Rak</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- HISTORY -->
-      <section id="page-history" class="page hidden bg-white rounded-xl shadow-sm p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold text-base">Riwayat Mutasi Stok</h2>
-          <button type="button" onclick="exportCSV()" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg">Export CSV</button>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left">
-            <thead class="bg-slate-50 text-slate-600 border-b">
-              <tr>
-                <th class="py-2 px-3">Waktu</th>
-                <th class="py-2 px-3">Tipe</th>
-                <th class="py-2 px-3">Barang</th>
-                <th class="py-2 px-3">Batch</th>
-                <th class="py-2 px-3 text-right">Qty</th>
-                <th class="py-2 px-3">Ref / User</th>
-              </tr>
-            </thead>
-            <tbody id="historyTableBody" class="divide-y"></tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <script>
-    const SUPABASE_URL = "https://alvevyizavywskrfnuqr.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_PIThETfpYUrgoX--qk8BiA_bN8b6fvE";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    let state = { user: null, profile: null, items: [], locations: [], batches: [], movements: [] };
-    let authMode = "login";
-    let scanner = null;
-
-    function toast(msg, isErr = false) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.className = `fixed bottom-4 right-4 z-50 text-white text-sm px-4 py-3 rounded-xl shadow-lg ${isErr ? "bg-rose-600" : "bg-slate-900"}`;
-      el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 3000);
-    }
-
-    function switchAuthTab(mode) {
-      authMode = mode;
-      document.getElementById("nameField").classList.toggle("hidden", mode === "login");
-      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Masuk" : "Daftar Akun";
-      document.getElementById("tabLogin").className = mode === "login" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
-      document.getElementById("tabRegister").className = mode === "register" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
-      document.getElementById("authMsg").textContent = "";
-    }
-
-    document.getElementById("authForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = document.getElementById("authEmail").value.trim();
-      const password = document.getElementById("authPassword").value;
-      const nama = document.getElementById("authNama").value.trim() || email.split("@")[0];
-      const msgEl = document.getElementById("authMsg");
-      msgEl.className = "text-xs text-rose-600 min-h-[1rem]";
-      msgEl.textContent = "";
-
-      if (authMode === "login") {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) msgEl.textContent = error.message;
-      } else {
-        const { data, error } = await sb.auth.signUp({ email, password });
-        if (error) { msgEl.textContent = error.message; return; }
-        if (data.user) {
-          await sb.from("profiles").upsert({ id: data.user.id, nama, role: "operator" });
-          msgEl.className = "text-xs text-emerald-600 min-h-[1rem]";
-          msgEl.textContent = "Akun dibuat. Jika email konfirmasi aktif, cek inbox lalu Masuk.";
-        }
-      }
-    });
-
-    async function logout() {
-      await stopScanner();
-      await sb.auth.signOut();
-    }
-
-    sb.auth.onAuthStateChange(async (_event, session) => {
-      state.user = session?.user || null;
-      if (state.user) {
-        document.getElementById("authScreen").classList.add("hidden");
-        document.getElementById("appScreen").classList.remove("hidden");
-        const { data: prof } = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
-        state.profile = prof || { nama: state.user.email, role: "operator" };
-        document.getElementById("userBadge").textContent = `${state.profile.nama} (${state.profile.role})`;
-        document.getElementById("inDate").value = new Date().toISOString().slice(0, 10);
-        await refreshAll();
-      } else {
-        document.getElementById("appScreen").classList.add("hidden");
-        document.getElementById("authScreen").classList.remove("hidden");
-      }
-    });
-
-    function showPage(name) {
-      document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
-      document.getElementById(`page-${name}`).classList.remove("hidden");
-      document.querySelectorAll(".nav-btn").forEach(b => {
-        const active = b.dataset.nav === name;
-        b.className = `nav-btn py-3 px-3 border-b-2 whitespace-nowrap ${active ? "border-blue-600 text-blue-600" : "border-transparent text-slate-600"}`;
-      });
-      if (name !== "inbound" && name !== "outbound") stopScanner();
-    }
-
-    async function refreshAll() {
-      const [itemsRes, locRes, batchRes, movRes] = await Promise.all([
-        sb.from("items").select("*").order("sku"),
-        sb.from("locations").select("*").order("kode_rak"),
-        sb.from("batches").select("*, items(sku,nama_barang,satuan,min_stok), locations(kode_rak)").gt("qty", 0),
-        sb.from("stock_movements").select("*, items(sku,nama_barang), batches(no_batch)").order("created_at", { ascending: false }).limit(100)
-      ]);
-      state.items = itemsRes.data || [];
-      state.locations = locRes.data || [];
-      state.batches = (batchRes.data || []).sort((a, b) => {
-        const expA = a.tgl_expired || "9999-12-31";
-        const expB = b.tgl_expired || "9999-12-31";
-        if (expA !== expB) return expA.localeCompare(expB);
-        return (a.tgl_masuk || "").localeCompare(b.tgl_masuk || "");
-      });
-      state.movements = movRes.data || [];
-
-      renderSelects();
-      renderDashboard();
-      renderBatches();
-      renderHistory();
-    }
-
-    function renderSelects() {
-      const itemOpts = state.items.map(i => `<option value="${i.id}">${i.sku} — ${i.nama_barang} (${i.satuan})</option>`).join("");
-      document.getElementById("inItem").innerHTML = itemOpts || `<option value="">Belum ada barang</option>`;
-      document.getElementById("outItem").innerHTML = itemOpts || `<option value="">Belum ada barang</option>`;
-
-      const locOpts = `<option value="">-- Tanpa Rak --</option>` + state.locations.map(l => `<option value="${l.id}">${l.kode_rak}</option>`).join("");
-      document.getElementById("inLocation").innerHTML = locOpts;
-      populateOutBatches();
-    }
-
-    function populateOutBatches() {
-      const itemId = document.getElementById("outItem").value;
-      const list = state.batches.filter(b => b.item_id === itemId && b.qty > 0);
-      const sel = document.getElementById("outBatch");
-      sel.innerHTML = list.length
-        ? list.map(b => `<option value="${b.id}">Batch ${b.no_batch} | Rak ${b.locations?.kode_rak || "-"} | Exp ${b.tgl_expired || "-"} | Qty ${b.qty}</option>`).join("")
-        : `<option value="">Tidak ada stok batch</option>`;
-    }
-
-    function renderDashboard() {
-      const totalQty = state.batches.reduce((s, b) => s + b.qty, 0);
-      const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-      const alertCount = state.batches.filter(b => b.tgl_expired && b.tgl_expired <= soon).length;
-      document.getElementById("statItems").textContent = state.items.length;
-      document.getElementById("statBatches").textContent = state.batches.length;
-      document.getElementById("statQty").textContent = totalQty;
-      document.getElementById("statAlert").textContent = alertCount;
-    }
-
-    function renderBatches() {
-      const q = (document.getElementById("searchBatch").value || "").toLowerCase();
-      const rows = state.batches.filter(b =>
-        [b.items?.sku, b.items?.nama_barang, b.no_batch, b.locations?.kode_rak].join(" ").toLowerCase().includes(q)
-      );
-      document.getElementById("batchTableBody").innerHTML = rows.map(b => `
-        <tr>
-          <td class="py-2 px-3"><span class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">${b.items?.sku || ""}</span> ${b.items?.nama_barang || ""}</td>
-          <td class="py-2 px-3 font-medium">${b.no_batch}</td>
-          <td class="py-2 px-3">${b.locations?.kode_rak || "-"}</td>
-          <td class="py-2 px-3">${b.tgl_masuk || "-"}</td>
-          <td class="py-2 px-3">${b.tgl_expired || "-"}</td>
-          <td class="py-2 px-3 text-right font-semibold">${b.qty}</td>
-        </tr>
-      `).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-400">Belum ada stok</td></tr>`;
-    }
-
-    function renderHistory() {
-      document.getElementById("historyTableBody").innerHTML = state.movements.map(m => `
-        <tr>
-          <td class="py-2 px-3 text-xs">${new Date(m.created_at).toLocaleString("id-ID")}</td>
-          <td class="py-2 px-3"><span class="text-xs px-2 py-0.5 rounded-full ${m.tipe === "IN" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${m.tipe}</span></td>
-          <td class="py-2 px-3">${m.items?.sku || ""} — ${m.items?.nama_barang || ""}</td>
-          <td class="py-2 px-3">${m.batches?.no_batch || "-"}</td>
-          <td class="py-2 px-3 text-right font-semibold">${m.qty}</td>
-          <td class="py-2 px-3 text-xs text-slate-500">${m.referensi || "-"} • ${m.user_email || ""}</td>
-        </tr>
-      `).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-400">Belum ada mutasi</td></tr>`;
-    }
-
-    // MASTER
-    document.getElementById("itemForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const { error } = await sb.from("items").insert({
-        sku: document.getElementById("itemSku").value.trim(),
-        nama_barang: document.getElementById("itemNama").value.trim(),
-        kategori: document.getElementById("itemKategori").value.trim() || null,
-        satuan: document.getElementById("itemSatuan").value.trim() || "PCS",
-        min_stok: Number(document.getElementById("itemMin").value || 0)
-      });
-      if (error) return toast(error.message, true);
-      e.target.reset();
-      toast("Master barang tersimpan");
-      await refreshAll();
-    });
-
-    document.getElementById("locForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const { error } = await sb.from("locations").insert({
-        kode_rak: document.getElementById("locKode").value.trim(),
-        zona: document.getElementById("locZona").value.trim() || null,
-        keterangan: document.getElementById("locKet").value.trim() || null
-      });
-      if (error) return toast(error.message, true);
-      e.target.reset();
-      toast("Lokasi rak tersimpan");
-      await refreshAll();
-    });
-
-    // INBOUND AUTO-INCREMENT
-    document.getElementById("inboundForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const item_id = document.getElementById("inItem").value;
-      const no_batch = document.getElementById("inBatch").value.trim();
-      const location_id = document.getElementById("inLocation").value || null;
-      const tgl_masuk = document.getElementById("inDate").value || new Date().toISOString().slice(0, 10);
-      const tgl_expired = document.getElementById("inExpired").value || null;
-      const qty = Number(document.getElementById("inQty").value);
-      const referensi = document.getElementById("inRef").value.trim() || null;
-      const catatan = document.getElementById("inNote").value.trim() || null;
-
-      let query = sb.from("batches").select("*").eq("item_id", item_id).eq("no_batch", no_batch);
-      query = location_id ? query.eq("location_id", location_id) : query.is("location_id", null);
-      const { data: existing, error: findErr } = await query.maybeSingle();
-      if (findErr) return toast(findErr.message, true);
-
-      let batchId;
-      if (existing) {
-        batchId = existing.id;
-        const { error: updErr } = await sb.from("batches").update({
-          qty: existing.qty + qty,
-          tgl_expired: tgl_expired || existing.tgl_expired
-        }).eq("id", existing.id);
-        if (updErr) return toast(updErr.message, true);
-      } else {
-        const { data: inserted, error: insErr } = await sb.from("batches").insert({
-          item_id, location_id, no_batch, tgl_masuk, tgl_expired, qty
-        }).select().single();
-        if (insErr) return toast(insErr.message, true);
-        batchId = inserted.id;
-      }
-
-      await sb.from("stock_movements").insert({
-        tipe: "IN", item_id, batch_id: batchId, location_id, qty, referensi, catatan, user_email: state.user.email
-      });
-
-      document.getElementById("inBatch").value = "";
-      document.getElementById("inQty").value = "1";
-      toast(existing ? `Batch sama ditemukan: Qty ditambah +${qty}` : "Batch baru tersimpan");
-      await refreshAll();
-    });
-
-    // OUTBOUND
-    document.getElementById("outboundForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const item_id = document.getElementById("outItem").value;
-      const batchId = document.getElementById("outBatch").value;
-      const qty = Number(document.getElementById("outQty").value);
-      const referensi = document.getElementById("outRef").value.trim() || null;
-      const catatan = document.getElementById("outNote").value.trim() || null;
-
-      const batch = state.batches.find(b => b.id === batchId);
-      if (!batch) return toast("Pilih batch valid", true);
-      if (qty > batch.qty) return toast(`Qty melebihi stok batch (${batch.qty})`, true);
-
-      const { error: updErr } = await sb.from("batches").update({ qty: batch.qty - qty }).eq("id", batch.id);
-      if (updErr) return toast(updErr.message, true);
-
-      await sb.from("stock_movements").insert({
-        tipe: "OUT", item_id, batch_id: batch.id, location_id: batch.location_id, qty, referensi, catatan, user_email: state.user.email
-      });
-
-      document.getElementById("outQty").value = "1";
-      toast(`Outbound berhasil (-${qty})`);
-      await refreshAll();
-    });
-
-    // SCANNER
-    async function stopScanner() {
-      if (scanner) {
-        try { await scanner.stop(); await scanner.clear(); } catch (_) {}
-        scanner = null;
-      }
-      document.getElementById("scanner-in").classList.add("hidden");
-      document.getElementById("scanner-out").classList.add("hidden");
-    }
-
-    async function toggleScanner(mode) {
-      const targetId = mode === "in" ? "scanner-in" : "scanner-out";
-      const el = document.getElementById(targetId);
-      if (!el.classList.contains("hidden")) return stopScanner();
-      await stopScanner();
-      el.classList.remove("hidden");
-      scanner = new Html5Qrcode(targetId);
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: 220 },
-        (decoded) => {
-          const item = state.items.find(i => i.sku.toLowerCase() === decoded.trim().toLowerCase());
-          if (item) {
-            if (mode === "in") document.getElementById("inItem").value = item.id;
-            else { document.getElementById("outItem").value = item.id; populateOutBatches(); }
-            toast(`Scan SKU: ${item.sku}`);
-          } else {
-            if (mode === "in") document.getElementById("inBatch").value = decoded.trim();
-            toast(`Kode terbaca: ${decoded.trim()}`);
-          }
-          stopScanner();
-        }
-      );
-    }
-
-    function exportCSV() {
-      const headers = ["Waktu", "Tipe", "SKU", "Nama Barang", "Batch", "Qty", "Referensi", "User"];
-      const lines = [headers.join(",")].concat(
-        state.movements.map(m => [
-          m.created_at, m.tipe, m.items?.sku || "", `"${m.items?.nama_barang || ""}"`,
-          m.batches?.no_batch || "", m.qty, m.referensi || "", m.user_email || ""
-        ].join(","))
-      );
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `mutasi-wms-${new Date().toISOString().slice(0,10)}.csv`;
-      a.click();
-    }
-  </script>
-</body>
-</html>
+            <button type="button" onclick="toggleScanner('in_rm')" class="text-xs bg-slate-800 text-white px-3 py-2 rounded-lg">Scan
