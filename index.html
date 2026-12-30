@@ -68,6 +68,57 @@
     <main class="p-4 max-w-6xl w-full mx-auto space-y-6 flex-1">
       <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
 
+      <!-- QUICK SCAN PDA BAR -->
+      <div class="bg-slate-900 text-white rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+          <span class="text-xs font-semibold bg-emerald-600 px-2 py-1 rounded-lg">PDA Scan</span>
+          <input id="pdaQuickInput" placeholder="Scan SKU / Rak / Batch lalu Enter (atau pakai PDA keyboard wedge)..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white placeholder:text-slate-400" />
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="pdaAutoOpenQty" type="checkbox" checked class="rounded" />
+            <span>Auto Popup Qty</span>
+          </label>
+          <button id="btnOpenQuickQty" type="button" class="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded-lg font-semibold">Input Qty Cepat</button>
+        </div>
+      </div>
+
+      <!-- QUICK QTY MODAL -->
+      <div id="quickQtyModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <form id="quickQtyForm" class="bg-white text-slate-800 rounded-2xl max-w-md w-full p-4 space-y-3 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-base">Quick Scan — Update Stok</h3>
+            <button id="btnCloseQuickQty" type="button" class="text-xs bg-slate-200 px-2.5 py-1 rounded-lg">Tutup</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold mb-1">Arah Mutasi</label>
+              <select id="qqDir" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <option value="IN">+ Masuk (Inbound)</option>
+                <option value="OUT">- Keluar (Outbound)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold mb-1">No. Batch (Opsional)</label>
+              <input id="qqBatch" placeholder="Auto jika kosong" class="w-full border rounded-xl px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Barang (SKU)</label>
+            <select id="qqItem" required class="w-full border rounded-xl px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Rak Terdeteksi / Terpilih</label>
+            <input id="qqLocText" readonly class="w-full border bg-slate-50 rounded-xl px-3 py-2 text-xs font-mono" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold mb-1">Qty</label>
+            <input id="qqQty" type="number" min="1" required value="1" class="w-full border rounded-xl px-3 py-2 text-lg font-bold" />
+          </div>
+          <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl">Simpan &amp; Lanjut Scan</button>
+        </form>
+      </div>
+
       <!-- CAMERA SCAN MODAL -->
       <div id="scanModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3">
@@ -136,9 +187,7 @@
               <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
               <p class="text-xs text-slate-500">Mendukung scan barcode/QR, input manual, dan centang banyak rak sekaligus.</p>
             </div>
-            <div class="flex gap-2">
-              <button type="button" data-scan-target="in_rm" class="btn-cam-scan text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg">Scan Kamera</button>
-            </div>
+            <button type="button" data-scan-target="in_rm" class="btn-cam-scan text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg">Scan Kamera</button>
           </div>
 
           <div class="bg-slate-50 border rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -169,7 +218,6 @@
               </select>
             </div>
 
-            <!-- MULTI-RAK CHECKBOX + RENTANG -->
             <div class="md:col-span-2 border rounded-xl p-3 space-y-2.5 bg-slate-50/70">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-semibold">Pilih Rak Zona RM <span id="in_rm_loc_count" class="text-blue-700">(0 terpilih)</span></span>
@@ -447,9 +495,13 @@
     let state = { user: null, profile: null, items: [], locations: [], batches: [], movements: [] };
     let authMode = "login";
     let zoneFilter = "ALL";
+    let activePage = "dashboard";
     let selectedLocs = { in_rm: new Set(), in_fg: new Set() };
     let qrScanner = null;
     let activeScanTarget = null;
+    let pdaBuffer = "";
+    let pdaLastKeyTime = 0;
+    let qqLocIds = [];
 
     function naturalRackSort(a, b) {
       return a.kode_rak.localeCompare(b.kode_rak, undefined, { numeric: true, sensitivity: "base" });
@@ -522,6 +574,7 @@
     document.querySelectorAll(".nav-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const name = btn.dataset.nav;
+        activePage = name;
         document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
         document.getElementById(`page-${name}`).classList.remove("hidden");
         document.querySelectorAll(".nav-btn").forEach(b => {
@@ -754,12 +807,149 @@
       });
       state.movements = movRes.data || [];
       renderSelects();
+      syncQuickQtySelects();
       renderLocCheckboxes("in_rm");
       renderLocCheckboxes("in_fg");
       renderDashboard();
       renderBatches();
       renderHistory();
     }
+
+    function syncQuickQtySelects() {
+      const sel = document.getElementById("qqItem");
+      if (!sel) return;
+      sel.innerHTML = state.items.length
+        ? state.items.map(i => `<option value="${i.id}">${i.sku} — ${i.nama_barang} (${i.tipe_item || "RM"})</option>`).join("")
+        : `<option value="">Belum ada barang</option>`;
+    }
+
+    function openQuickQtyModal({ itemId = null, batch = "", dir = null, locIds = [] } = {}) {
+      syncQuickQtySelects();
+      const defaultDir = (activePage === "out_rm" || activePage === "out_fg") ? "OUT" : "IN";
+      document.getElementById("qqDir").value = dir || defaultDir;
+      if (itemId) document.getElementById("qqItem").value = itemId;
+      document.getElementById("qqBatch").value = batch;
+      qqLocIds = locIds.length ? locIds : Array.from(selectedLocs[activePage === "in_fg" ? "in_fg" : "in_rm"] || []);
+      const kodeList = qqLocIds.map(id => state.locations.find(l => String(l.id) === String(id))?.kode_rak).filter(Boolean);
+      document.getElementById("qqLocText").value = kodeList.length ? kodeList.join(", ") : "Tanpa rak / Batch FEFO";
+      document.getElementById("quickQtyModal").classList.remove("hidden");
+      const qtyEl = document.getElementById("qqQty");
+      qtyEl.focus();
+      qtyEl.select();
+    }
+
+    function handlePdaScan(rawCode) {
+      const code = (rawCode || "").trim();
+      if (!code) return;
+
+      if (code.includes("|")) {
+        const [skuPart, batchPart, locPart] = code.split("|").map(s => s.trim());
+        const item = state.items.find(i => String(i.sku).toLowerCase() === skuPart.toLowerCase());
+        const loc = locPart ? state.locations.find(l => String(l.kode_rak).toLowerCase() === locPart.toLowerCase()) : null;
+        openQuickQtyModal({ itemId: item?.id || null, batch: batchPart || "", locIds: loc ? [String(loc.id)] : [] });
+        return;
+      }
+
+      const clean = code.replace(/^(SKU:|LOC:|LOT:)/i, "").trim().toLowerCase();
+      const item = state.items.find(i => String(i.sku).toLowerCase() === clean);
+      if (item) {
+        if (document.getElementById("pdaAutoOpenQty")?.checked) {
+          openQuickQtyModal({ itemId: item.id });
+        } else {
+          const targetSel = (item.tipe_item === "FG") ? "in_fg_item" : "in_rm_item";
+          const el = document.getElementById(targetSel);
+          if (el) { el.value = item.id; el.dispatchEvent(new Event("change")); }
+          toast(`SKU cocok: ${item.sku}`);
+        }
+        return;
+      }
+
+      const loc = state.locations.find(l => String(l.kode_rak).toLowerCase() === clean);
+      if (loc) {
+        const prefix = (loc.zona_tipe === "FG") ? "in_fg" : "in_rm";
+        selectedLocs[prefix].add(String(loc.id));
+        renderLocCheckboxes(prefix);
+        toast(`Rak tercentang: ${loc.kode_rak}`);
+        return;
+      }
+
+      const batchRow = state.batches.find(b => String(b.no_batch).toLowerCase() === clean);
+      if (batchRow) {
+        openQuickQtyModal({ itemId: batchRow.item_id, batch: batchRow.no_batch, dir: "OUT" });
+        return;
+      }
+
+      toast(`Barcode tidak dikenali: ${code}`, true);
+    }
+
+    document.getElementById("pdaQuickInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); handlePdaScan(e.target.value); e.target.value = ""; }
+    });
+    document.getElementById("btnOpenQuickQty")?.addEventListener("click", () => openQuickQtyModal());
+    document.getElementById("btnCloseQuickQty")?.addEventListener("click", () => document.getElementById("quickQtyModal").classList.add("hidden"));
+
+    document.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      const isTypingField = (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") && document.activeElement?.id !== "pdaQuickInput";
+      if (isTypingField) return;
+      const now = Date.now();
+      if (now - pdaLastKeyTime > 120) pdaBuffer = "";
+      pdaLastKeyTime = now;
+      if (e.key === "Enter" && pdaBuffer.length >= 2) {
+        const code = pdaBuffer;
+        pdaBuffer = "";
+        handlePdaScan(code);
+      } else if (e.key.length === 1) {
+        pdaBuffer += e.key;
+      }
+    });
+
+    document.getElementById("quickQtyForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dir = document.getElementById("qqDir").value;
+      const itemId = document.getElementById("qqItem").value;
+      const qty = Number(document.getElementById("qqQty").value);
+      const batchInput = document.getElementById("qqBatch").value.trim();
+      const item = state.items.find(i => String(i.id) === String(itemId));
+      if (!item || qty <= 0) return toast("Data tidak valid", true);
+
+      const today = new Date().toISOString().slice(0, 10);
+      try {
+        if (dir === "IN") {
+          const noBatch = batchInput || `PDA-${today.replaceAll("-", "")}`;
+          const prefix = item.tipe_item === "FG" ? "in_fg" : "in_rm";
+          if (qqLocIds.length) {
+            selectedLocs[prefix] = new Set(qqLocIds.map(String));
+            await doInboundMulti({
+              prefix, item_id: item.id, no_batch: noBatch, tgl_masuk: today, tgl_expired: null,
+              qty, mode: "equal", sub_tipe: item.tipe_item === "FG" ? "INBOUND_PRODUKSI_FG" : "INBOUND_IMPOR_RM",
+              sumber_tujuan: "PDA Quick Scan", no_dokumen: null
+            });
+          } else {
+            await doInboundSingle({
+              item_id: item.id, no_batch: noBatch, location_id: null, tgl_masuk: today, tgl_expired: null,
+              qty, sub_tipe: item.tipe_item === "FG" ? "INBOUND_PRODUKSI_FG" : "INBOUND_IMPOR_RM",
+              sumber_tujuan: "PDA Quick Scan", no_dokumen: null
+            });
+            toast(`+${qty} ${item.sku} tersimpan`);
+            await refreshAll();
+          }
+        } else {
+          const candidates = state.batches
+            .filter(b => String(b.item_id) === String(item.id) && b.qty > 0 && (!batchInput || b.no_batch === batchInput));
+          if (!candidates.length) return toast("Stok batch tidak tersedia", true);
+          await doOutbound({
+            item_id: item.id, batchId: candidates[0].id, qty,
+            sub_tipe: item.tipe_item === "FG" ? "OUTBOUND_KIRIM_FG" : "SUPPLY_PRODUKSI_RM",
+            sumber_tujuan: "PDA Quick Scan", no_dokumen: null
+          });
+        }
+        document.getElementById("quickQtyModal").classList.add("hidden");
+        document.getElementById("pdaQuickInput")?.focus();
+      } catch (err) {
+        toast(err.message || "Gagal update stok", true);
+      }
+    });
 
     function renderSelects() {
       const rmItems = state.items.filter(i => (i.tipe_item || "RM") === "RM");
@@ -898,7 +1088,6 @@
       });
 
       if (rpcErr) {
-        // Fallback jika tipe id/kolom RPC berbeda pada proyek
         const count = locIds.length;
         const base = mode === "fixed" ? qty : Math.floor(qty / count);
         const rem = mode === "fixed" ? 0 : qty - base * count;
