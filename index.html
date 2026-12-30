@@ -6,9 +6,9 @@
   <title>Andreas WMS Manufaktur — FIFO / FEFO</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
-
   <!-- AUTH SCREEN -->
   <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 space-y-5">
@@ -16,12 +16,10 @@
         <h1 class="text-2xl font-bold text-slate-900">Andreas WMS</h1>
         <p class="text-sm text-slate-500">Manufaktur • Impor RM → Produksi → Finish Good → Kirim</p>
       </div>
-
       <div class="flex gap-2 bg-slate-100 p-1 rounded-xl text-sm font-medium">
         <button id="tabLogin" type="button" class="flex-1 py-2 rounded-lg bg-white shadow">Masuk</button>
         <button id="tabRegister" type="button" class="flex-1 py-2 rounded-lg text-slate-600">Daftar</button>
       </div>
-
       <form id="authForm" class="space-y-3">
         <div id="nameField" class="hidden">
           <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap</label>
@@ -70,6 +68,18 @@
     <main class="p-4 max-w-6xl w-full mx-auto space-y-6 flex-1">
       <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
 
+      <!-- CAMERA SCAN MODAL -->
+      <div id="scanModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 id="scanModalTitle" class="font-semibold text-base">Scan Barcode / QR</h3>
+            <button id="btnCloseScan" type="button" class="text-xs bg-slate-200 hover:bg-slate-300 px-3 py-1 rounded-lg">Tutup</button>
+          </div>
+          <div id="qrReader" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[240px]"></div>
+          <p id="scanModalHint" class="text-xs text-slate-500">Arahkan kamera ke barcode SKU atau kode rak.</p>
+        </div>
+      </div>
+
       <!-- DASHBOARD -->
       <section id="page-dashboard" class="page space-y-4">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -90,7 +100,6 @@
             <div id="statAlert" class="text-2xl font-bold text-amber-600 mt-1">0</div>
           </div>
         </div>
-
         <div class="bg-white rounded-xl shadow-sm p-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div class="flex gap-2">
@@ -121,11 +130,28 @@
 
       <!-- 1. INBOUND IMPOR (RM) -->
       <section id="page-in_rm" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
-            <p class="text-xs text-slate-500">Auto-increment jika SKU RM + Batch + Rak sama.</p>
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-3xl space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-lg">1. Inbound Impor (Raw Material)</h2>
+              <p class="text-xs text-slate-500">Mendukung scan barcode/QR, input manual, dan centang banyak rak sekaligus.</p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" data-scan-target="in_rm" class="btn-cam-scan text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg">Scan Kamera</button>
+            </div>
           </div>
+
+          <div class="bg-slate-50 border rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Scan Barcode SKU (USB/Bluetooth + Enter)</label>
+              <input id="scan_in_rm_sku" placeholder="Scan SKU misal BP375..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Scan Kode Rak (Auto-Centang + Enter)</label>
+              <input id="scan_in_rm_loc" placeholder="Scan rak misal B2.L1.1..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-sm" />
+            </div>
+          </div>
+
           <form id="form-in_rm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="md:col-span-2">
               <label class="block text-xs font-semibold mb-1">Barang Raw Material (RM)</label>
@@ -136,9 +162,29 @@
               <input id="in_rm_batch" required placeholder="IMP-2026-001" class="w-full border rounded-xl px-3 py-2" />
             </div>
             <div>
-              <label class="block text-xs font-semibold mb-1">Rak Zona RM</label>
-              <select id="in_rm_loc" class="w-full border rounded-xl px-3 py-2"></select>
+              <label class="block text-xs font-semibold mb-1">Mode Pembagian Qty per Rak</label>
+              <select id="in_rm_mode" class="w-full border rounded-xl px-3 py-2">
+                <option value="equal">Bagi Rata (Total Qty ÷ Rak Tercentang)</option>
+                <option value="fixed">Qty Tetap per Rak (Tiap Rak = Qty)</option>
+              </select>
             </div>
+
+            <!-- MULTI-RAK CHECKBOX + RENTANG -->
+            <div class="md:col-span-2 border rounded-xl p-3 space-y-2.5 bg-slate-50/70">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold">Pilih Rak Zona RM <span id="in_rm_loc_count" class="text-blue-700">(0 terpilih)</span></span>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  <input id="in_rm_range_from" placeholder="Dari (B2.L1.1)" class="border bg-white rounded-lg px-2 py-1 w-28" />
+                  <span>-</span>
+                  <input id="in_rm_range_to" placeholder="Ke (B2.L1.10)" class="border bg-white rounded-lg px-2 py-1 w-28" />
+                  <button id="in_rm_btn_range" type="button" class="bg-blue-600 text-white px-2.5 py-1 rounded-lg">Centang Rentang</button>
+                  <button id="in_rm_btn_clear" type="button" class="bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg">Reset</button>
+                </div>
+              </div>
+              <input id="in_rm_loc_filter" placeholder="Filter kode rak (misal B2.L1.)..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-xs" />
+              <div id="in_rm_loc_box" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 max-h-48 overflow-y-auto p-1"></div>
+            </div>
+
             <div>
               <label class="block text-xs font-semibold mb-1">Supplier / Negara Asal</label>
               <input id="in_rm_src" placeholder="Contoh: Supplier China" class="w-full border rounded-xl px-3 py-2" />
@@ -169,10 +215,19 @@
       <!-- 2. SUPPLY PRODUKSI (OUT RM) -->
       <section id="page-out_rm" class="page hidden">
         <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">2. Outbound Supply ke Produksi (RM)</h2>
-            <p class="text-xs text-slate-500">Rekomendasi otomatis FEFO lalu FIFO dari stok Raw Material.</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-lg">2. Outbound Supply ke Produksi (RM)</h2>
+              <p class="text-xs text-slate-500">Rekomendasi otomatis FEFO lalu FIFO dari stok Raw Material.</p>
+            </div>
+            <button type="button" data-scan-target="out_rm" class="btn-cam-scan text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg">Scan Kamera</button>
           </div>
+
+          <div class="bg-slate-50 border rounded-xl p-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Scan Barcode SKU / Batch (USB/Bluetooth + Enter)</label>
+            <input id="scan_out_rm" placeholder="Scan SKU atau No. Batch..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+
           <form id="form-out_rm" class="space-y-3">
             <div>
               <label class="block text-xs font-semibold mb-1">Barang Raw Material (RM)</label>
@@ -203,11 +258,26 @@
 
       <!-- 3. INBOUND PRODUKSI (FG) -->
       <section id="page-in_fg" class="page hidden">
-        <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">3. Inbound Hasil Produksi (Finish Good)</h2>
-            <p class="text-xs text-slate-500">Barang jadi masuk ke area Finish Good + auto-increment batch sama.</p>
+        <div class="bg-white rounded-xl shadow-sm p-4 max-w-3xl space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-lg">3. Inbound Hasil Produksi (Finish Good)</h2>
+              <p class="text-xs text-slate-500">Mendukung scan barcode/QR, input manual, dan centang banyak rak sekaligus.</p>
+            </div>
+            <button type="button" data-scan-target="in_fg" class="btn-cam-scan text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg">Scan Kamera</button>
           </div>
+
+          <div class="bg-slate-50 border rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Scan Barcode SKU FG (USB/Bluetooth + Enter)</label>
+              <input id="scan_in_fg_sku" placeholder="Scan SKU FG..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Scan Kode Rak FG (Auto-Centang + Enter)</label>
+              <input id="scan_in_fg_loc" placeholder="Scan rak FG..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-sm" />
+            </div>
+          </div>
+
           <form id="form-in_fg" class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="md:col-span-2">
               <label class="block text-xs font-semibold mb-1">Barang Finish Good (FG)</label>
@@ -218,9 +288,28 @@
               <input id="in_fg_batch" required placeholder="FG-2026-001" class="w-full border rounded-xl px-3 py-2" />
             </div>
             <div>
-              <label class="block text-xs font-semibold mb-1">Rak Zona Finish Good</label>
-              <select id="in_fg_loc" class="w-full border rounded-xl px-3 py-2"></select>
+              <label class="block text-xs font-semibold mb-1">Mode Pembagian Qty per Rak</label>
+              <select id="in_fg_mode" class="w-full border rounded-xl px-3 py-2">
+                <option value="equal">Bagi Rata (Total Qty ÷ Rak Tercentang)</option>
+                <option value="fixed">Qty Tetap per Rak (Tiap Rak = Qty)</option>
+              </select>
             </div>
+
+            <div class="md:col-span-2 border rounded-xl p-3 space-y-2.5 bg-slate-50/70">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold">Pilih Rak Zona Finish Good <span id="in_fg_loc_count" class="text-emerald-700">(0 terpilih)</span></span>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  <input id="in_fg_range_from" placeholder="Dari" class="border bg-white rounded-lg px-2 py-1 w-24" />
+                  <span>-</span>
+                  <input id="in_fg_range_to" placeholder="Ke" class="border bg-white rounded-lg px-2 py-1 w-24" />
+                  <button id="in_fg_btn_range" type="button" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg">Centang Rentang</button>
+                  <button id="in_fg_btn_clear" type="button" class="bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg">Reset</button>
+                </div>
+              </div>
+              <input id="in_fg_loc_filter" placeholder="Filter kode rak FG..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-xs" />
+              <div id="in_fg_loc_box" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 max-h-48 overflow-y-auto p-1"></div>
+            </div>
+
             <div>
               <label class="block text-xs font-semibold mb-1">Asal Line Produksi</label>
               <input id="in_fg_src" placeholder="Line A" class="w-full border rounded-xl px-3 py-2" />
@@ -251,10 +340,19 @@
       <!-- 4. OUTBOUND KIRIM (FG) -->
       <section id="page-out_fg" class="page hidden">
         <div class="bg-white rounded-xl shadow-sm p-4 max-w-2xl space-y-4">
-          <div>
-            <h2 class="font-semibold text-lg">4. Outbound Pengiriman (Finish Good)</h2>
-            <p class="text-xs text-slate-500">Pengeluaran barang jadi ke customer sesuai urutan FEFO lalu FIFO.</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-lg">4. Outbound Pengiriman (Finish Good)</h2>
+              <p class="text-xs text-slate-500">Pengeluaran barang jadi ke customer sesuai urutan FEFO lalu FIFO.</p>
+            </div>
+            <button type="button" data-scan-target="out_fg" class="btn-cam-scan text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg">Scan Kamera</button>
           </div>
+
+          <div class="bg-slate-50 border rounded-xl p-3">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Scan Barcode SKU / Batch FG (USB/Bluetooth + Enter)</label>
+            <input id="scan_out_fg" placeholder="Scan SKU atau No. Batch FG..." class="w-full border bg-white rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+
           <form id="form-out_fg" class="space-y-3">
             <div>
               <label class="block text-xs font-semibold mb-1">Barang Finish Good (FG)</label>
@@ -276,419 +374,4 @@
             </div>
             <div>
               <label class="block text-xs font-semibold mb-1">Qty Kirim</label>
-              <input id="out_fg_qty" required type="number" min="1" value="1" class="w-full border rounded-xl px-3 py-2" />
-            </div>
-            <button type="submit" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-2.5 rounded-xl">Proses Pengiriman (FG)</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- MASTER -->
-      <section id="page-master" class="page hidden grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
-          <h2 class="font-semibold text-base">Tambah Master Barang (RM / FG)</h2>
-          <form id="itemForm" class="space-y-2.5">
-            <select id="itemTipe" class="w-full border rounded-xl px-3 py-2 text-sm">
-              <option value="RM">Raw Material (RM)</option>
-              <option value="FG">Finish Good (FG)</option>
-            </select>
-            <input id="itemSku" required placeholder="SKU / Barcode (unik)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="itemNama" required placeholder="Nama Barang" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <div class="grid grid-cols-2 gap-2">
-              <input id="itemKategori" placeholder="Kategori" class="border rounded-xl px-3 py-2 text-sm" />
-              <input id="itemSatuan" value="KG" placeholder="Satuan" class="border rounded-xl px-3 py-2 text-sm" />
-            </div>
-            <input id="itemMin" type="number" min="0" value="0" placeholder="Min Stok" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Barang</button>
-          </form>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-sm p-4 space-y-3">
-          <h2 class="font-semibold text-base">Tambah Lokasi Rak (RM / FG)</h2>
-          <form id="locForm" class="space-y-2.5">
-            <select id="locZonaTipe" class="w-full border rounded-xl px-3 py-2 text-sm">
-              <option value="RM">Zona Raw Material (RM)</option>
-              <option value="FG">Zona Finish Good (FG)</option>
-            </select>
-            <input id="locKode" required placeholder="Kode Rak (contoh: RM-A-01)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <input id="locZona" placeholder="Keterangan Zona (Cold / Dry)" class="w-full border rounded-xl px-3 py-2 text-sm" />
-            <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-xl text-sm font-semibold">Simpan Rak</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- HISTORY -->
-      <section id="page-history" class="page hidden bg-white rounded-xl shadow-sm p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold text-base">Riwayat Mutasi (Impor, Supply, Produksi, Kirim)</h2>
-          <button id="btnExportCsv" type="button" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg">Export CSV</button>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left">
-            <thead class="bg-slate-50 text-slate-600 border-b">
-              <tr>
-                <th class="py-2 px-3">Waktu</th>
-                <th class="py-2 px-3">Alur</th>
-                <th class="py-2 px-3">Barang</th>
-                <th class="py-2 px-3">Batch</th>
-                <th class="py-2 px-3 text-right">Qty</th>
-                <th class="py-2 px-3">Pihak / Dokumen</th>
-              </tr>
-            </thead>
-            <tbody id="historyTableBody" class="divide-y"></tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <script>
-    const SUPABASE_URL = "https://alvevyizavywskrfnuqr.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_PIThETfpYUrgoX--qk8BiA_bN8b6fvE";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    let state = { user: null, profile: null, items: [], locations: [], batches: [], movements: [] };
-    let authMode = "login";
-    let zoneFilter = "ALL";
-
-    function toast(msg, isErr = false) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.className = `fixed bottom-4 right-4 z-50 text-white text-sm px-4 py-3 rounded-xl shadow-lg ${isErr ? "bg-rose-600" : "bg-slate-900"}`;
-      el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 3000);
-    }
-
-    function switchAuthTab(mode) {
-      authMode = mode;
-      document.getElementById("nameField").classList.toggle("hidden", mode === "login");
-      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "Masuk" : "Daftar Akun";
-      document.getElementById("tabLogin").className = mode === "login" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
-      document.getElementById("tabRegister").className = mode === "register" ? "flex-1 py-2 rounded-lg bg-white shadow" : "flex-1 py-2 rounded-lg text-slate-600";
-      document.getElementById("authMsg").textContent = "";
-    }
-
-    document.getElementById("tabLogin").addEventListener("click", () => switchAuthTab("login"));
-    document.getElementById("tabRegister").addEventListener("click", () => switchAuthTab("register"));
-
-    document.getElementById("authForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = document.getElementById("authEmail").value.trim();
-      const password = document.getElementById("authPassword").value;
-      const nama = document.getElementById("authNama").value.trim() || email.split("@")[0];
-      const msgEl = document.getElementById("authMsg");
-      msgEl.className = "text-xs text-rose-600 min-h-[1rem]";
-      msgEl.textContent = "";
-
-      if (authMode === "login") {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) msgEl.textContent = error.message;
-      } else {
-        const { data, error } = await sb.auth.signUp({ email, password });
-        if (error) { msgEl.textContent = error.message; return; }
-        if (data.user) {
-          await sb.from("profiles").upsert({ id: data.user.id, nama, role: "operator" });
-          msgEl.className = "text-xs text-emerald-600 min-h-[1rem]";
-          msgEl.textContent = "Akun terdaftar. Silakan Masuk.";
-        }
-      }
-    });
-
-    document.getElementById("btnLogout").addEventListener("click", async () => { await sb.auth.signOut(); });
-    document.getElementById("btnRefresh").addEventListener("click", () => refreshAll());
-    document.getElementById("btnExportCsv").addEventListener("click", () => exportCSV());
-
-    sb.auth.onAuthStateChange(async (_ev, session) => {
-      state.user = session?.user || null;
-      if (state.user) {
-        document.getElementById("authScreen").classList.add("hidden");
-        document.getElementById("appScreen").classList.remove("hidden");
-        const { data: prof } = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
-        state.profile = prof || { nama: state.user.email, role: "operator" };
-        document.getElementById("userBadge").textContent = `${state.profile.nama} (${state.profile.role})`;
-        const today = new Date().toISOString().slice(0, 10);
-        document.getElementById("in_rm_date").value = today;
-        document.getElementById("in_fg_date").value = today;
-        await refreshAll();
-      } else {
-        document.getElementById("appScreen").classList.add("hidden");
-        document.getElementById("authScreen").classList.remove("hidden");
-      }
-    });
-
-    document.querySelectorAll(".nav-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const name = btn.dataset.nav;
-        document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
-        document.getElementById(`page-${name}`).classList.remove("hidden");
-        document.querySelectorAll(".nav-btn").forEach(b => {
-          const active = b.dataset.nav === name;
-          b.className = `nav-btn py-3 px-3 border-b-2 whitespace-nowrap ${active ? "border-blue-600 text-blue-600" : "border-transparent text-slate-600"}`;
-        });
-      });
-    });
-
-    document.querySelectorAll(".zf-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        zoneFilter = btn.dataset.zf;
-        document.querySelectorAll(".zf-btn").forEach(b => {
-          b.className = `zf-btn text-xs px-3 py-1.5 rounded-lg ${b.dataset.zf === zoneFilter ? "bg-slate-900 text-white" : "bg-slate-100"}`;
-        });
-        renderBatches();
-      });
-    });
-
-    document.getElementById("searchBatch").addEventListener("input", () => renderBatches());
-    document.getElementById("out_rm_item").addEventListener("change", () => populateBatchSelect("out_rm_item", "out_rm_batch", "RM"));
-    document.getElementById("out_fg_item").addEventListener("change", () => populateBatchSelect("out_fg_item", "out_fg_batch", "FG"));
-
-    async function refreshAll() {
-      const [itemsRes, locRes, batchRes, movRes] = await Promise.all([
-        sb.from("items").select("*").order("sku"),
-        sb.from("locations").select("*").order("kode_rak"),
-        sb.from("batches").select("*, items(sku,nama_barang,satuan,tipe_item), locations(kode_rak,zona_tipe)").gt("qty", 0),
-        sb.from("stock_movements").select("*, items(sku,nama_barang,tipe_item), batches(no_batch)").order("created_at", { ascending: false }).limit(150)
-      ]);
-      state.items = itemsRes.data || [];
-      state.locations = locRes.data || [];
-      state.batches = (batchRes.data || []).sort((a, b) => {
-        const expA = a.tgl_expired || "9999-12-31";
-        const expB = b.tgl_expired || "9999-12-31";
-        if (expA !== expB) return expA.localeCompare(expB);
-        return (a.tgl_masuk || "").localeCompare(b.tgl_masuk || "");
-      });
-      state.movements = movRes.data || [];
-
-      renderSelects();
-      renderDashboard();
-      renderBatches();
-      renderHistory();
-    }
-
-    function renderSelects() {
-      const rmItems = state.items.filter(i => (i.tipe_item || "RM") === "RM");
-      const fgItems = state.items.filter(i => i.tipe_item === "FG");
-      const opts = (arr) => arr.length
-        ? arr.map(i => `<option value="${i.id}">${i.sku} — ${i.nama_barang} (${i.satuan})</option>`).join("")
-        : `<option value="">Belum ada barang</option>`;
-      document.getElementById("in_rm_item").innerHTML = opts(rmItems);
-      document.getElementById("out_rm_item").innerHTML = opts(rmItems);
-      document.getElementById("in_fg_item").innerHTML = opts(fgItems);
-      document.getElementById("out_fg_item").innerHTML = opts(fgItems);
-
-      const rmLocs = state.locations.filter(l => (l.zona_tipe || "RM") === "RM");
-      const fgLocs = state.locations.filter(l => l.zona_tipe === "FG");
-      const locOpts = (arr) => `<option value="">-- Tanpa Rak --</option>` + arr.map(l => `<option value="${l.id}">${l.kode_rak}</option>`).join("");
-      document.getElementById("in_rm_loc").innerHTML = locOpts(rmLocs);
-      document.getElementById("in_fg_loc").innerHTML = locOpts(fgLocs);
-
-      populateBatchSelect("out_rm_item", "out_rm_batch", "RM");
-      populateBatchSelect("out_fg_item", "out_fg_batch", "FG");
-    }
-
-    function populateBatchSelect(itemSelId, batchSelId, tipe) {
-      const itemId = document.getElementById(itemSelId).value;
-      const list = state.batches.filter(b => b.item_id === itemId && (b.items?.tipe_item || "RM") === tipe && b.qty > 0);
-      document.getElementById(batchSelId).innerHTML = list.length
-        ? list.map(b => `<option value="${b.id}">Batch ${b.no_batch} | Rak ${b.locations?.kode_rak || "-"} | Exp ${b.tgl_expired || "-"} | Qty ${b.qty}</option>`).join("")
-        : `<option value="">Tidak ada stok batch</option>`;
-    }
-
-    function renderDashboard() {
-      const rmQty = state.batches.filter(b => (b.items?.tipe_item || "RM") === "RM").reduce((s, b) => s + b.qty, 0);
-      const fgQty = state.batches.filter(b => b.items?.tipe_item === "FG").reduce((s, b) => s + b.qty, 0);
-      const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-      document.getElementById("statRM").textContent = rmQty;
-      document.getElementById("statFG").textContent = fgQty;
-      document.getElementById("statBatches").textContent = state.batches.length;
-      document.getElementById("statAlert").textContent = state.batches.filter(b => b.tgl_expired && b.tgl_expired <= soon).length;
-    }
-
-    function renderBatches() {
-      const q = (document.getElementById("searchBatch").value || "").toLowerCase();
-      const rows = state.batches.filter(b => {
-        const tipe = b.items?.tipe_item || "RM";
-        if (zoneFilter !== "ALL" && tipe !== zoneFilter) return false;
-        return [tipe, b.items?.sku, b.items?.nama_barang, b.no_batch, b.locations?.kode_rak].join(" ").toLowerCase().includes(q);
-      });
-      document.getElementById("batchTableBody").innerHTML = rows.map(b => {
-        const tipe = b.items?.tipe_item || "RM";
-        return `
-          <tr>
-            <td class="py-2 px-3"><span class="text-xs px-2 py-0.5 rounded-full ${tipe === "FG" ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"}">${tipe}</span></td>
-            <td class="py-2 px-3"><span class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">${b.items?.sku || ""}</span> ${b.items?.nama_barang || ""}</td>
-            <td class="py-2 px-3 font-medium">${b.no_batch}</td>
-            <td class="py-2 px-3">${b.locations?.kode_rak || "-"}</td>
-            <td class="py-2 px-3">${b.tgl_masuk || "-"}</td>
-            <td class="py-2 px-3">${b.tgl_expired || "-"}</td>
-            <td class="py-2 px-3 text-right font-semibold">${b.qty}</td>
-          </tr>
-        `;
-      }).join("") || `<tr><td colspan="7" class="py-4 text-center text-slate-400">Belum ada stok</td></tr>`;
-    }
-
-    function renderHistory() {
-      document.getElementById("historyTableBody").innerHTML = state.movements.map(m => `
-        <tr>
-          <td class="py-2 px-3 text-xs">${new Date(m.created_at).toLocaleString("id-ID")}</td>
-          <td class="py-2 px-3"><span class="text-xs px-2 py-0.5 rounded-full ${m.tipe === "IN" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${m.sub_tipe || m.tipe}</span></td>
-          <td class="py-2 px-3">${m.items?.sku || ""} — ${m.items?.nama_barang || ""}</td>
-          <td class="py-2 px-3">${m.batches?.no_batch || "-"}</td>
-          <td class="py-2 px-3 text-right font-semibold">${m.qty}</td>
-          <td class="py-2 px-3 text-xs text-slate-500">${m.sumber_tujuan || "-"} • ${m.no_dokumen || m.referensi || "-"}</td>
-        </tr>
-      `).join("") || `<tr><td colspan="6" class="py-4 text-center text-slate-400">Belum ada mutasi</td></tr>`;
-    }
-
-    document.getElementById("itemForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const { error } = await sb.from("items").insert({
-        tipe_item: document.getElementById("itemTipe").value,
-        sku: document.getElementById("itemSku").value.trim(),
-        nama_barang: document.getElementById("itemNama").value.trim(),
-        kategori: document.getElementById("itemKategori").value.trim() || null,
-        satuan: document.getElementById("itemSatuan").value.trim() || "KG",
-        min_stok: Number(document.getElementById("itemMin").value || 0)
-      });
-      if (error) return toast(error.message, true);
-      e.target.reset();
-      toast("Master barang tersimpan");
-      await refreshAll();
-    });
-
-    document.getElementById("locForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const { error } = await sb.from("locations").insert({
-        zona_tipe: document.getElementById("locZonaTipe").value,
-        kode_rak: document.getElementById("locKode").value.trim(),
-        zona: document.getElementById("locZona").value.trim() || null
-      });
-      if (error) return toast(error.message, true);
-      e.target.reset();
-      toast("Lokasi rak tersimpan");
-      await refreshAll();
-    });
-
-    async function doInbound({ item_id, no_batch, location_id, tgl_masuk, tgl_expired, qty, sub_tipe, sumber_tujuan, no_dokumen }) {
-      let query = sb.from("batches").select("*").eq("item_id", item_id).eq("no_batch", no_batch);
-      query = location_id ? query.eq("location_id", location_id) : query.is("location_id", null);
-      const { data: existing, error: findErr } = await query.maybeSingle();
-      if (findErr) return toast(findErr.message, true);
-
-      let batchId;
-      if (existing) {
-        batchId = existing.id;
-        const { error: updErr } = await sb.from("batches").update({
-          qty: existing.qty + qty,
-          tgl_expired: tgl_expired || existing.tgl_expired
-        }).eq("id", existing.id);
-        if (updErr) return toast(updErr.message, true);
-      } else {
-        const { data: ins, error: insErr } = await sb.from("batches").insert({
-          item_id, location_id, no_batch, tgl_masuk, tgl_expired, qty
-        }).select().single();
-        if (insErr) return toast(insErr.message, true);
-        batchId = ins.id;
-      }
-
-      await sb.from("stock_movements").insert({
-        tipe: "IN", sub_tipe, item_id, batch_id: batchId, location_id, qty,
-        sumber_tujuan, no_dokumen, referensi: no_dokumen, user_email: state.user.email
-      });
-      toast(`${sub_tipe} tersimpan (+${qty})`);
-      await refreshAll();
-    }
-
-    async function doOutbound({ item_id, batchId, qty, sub_tipe, sumber_tujuan, no_dokumen }) {
-      const batch = state.batches.find(b => b.id === batchId);
-      if (!batch) return toast("Pilih batch valid", true);
-      if (qty > batch.qty) return toast(`Stok batch hanya ${batch.qty}`, true);
-
-      const { error: updErr } = await sb.from("batches").update({ qty: batch.qty - qty }).eq("id", batch.id);
-      if (updErr) return toast(updErr.message, true);
-
-      await sb.from("stock_movements").insert({
-        tipe: "OUT", sub_tipe, item_id, batch_id: batch.id, location_id: batch.location_id, qty,
-        sumber_tujuan, no_dokumen, referensi: no_dokumen, user_email: state.user.email
-      });
-      toast(`${sub_tipe} berhasil (-${qty})`);
-      await refreshAll();
-    }
-
-    document.getElementById("form-in_rm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      await doInbound({
-        item_id: document.getElementById("in_rm_item").value,
-        no_batch: document.getElementById("in_rm_batch").value.trim(),
-        location_id: document.getElementById("in_rm_loc").value || null,
-        tgl_masuk: document.getElementById("in_rm_date").value,
-        tgl_expired: document.getElementById("in_rm_exp").value || null,
-        qty: Number(document.getElementById("in_rm_qty").value),
-        sub_tipe: "INBOUND_IMPOR_RM",
-        sumber_tujuan: document.getElementById("in_rm_src").value.trim() || null,
-        no_dokumen: document.getElementById("in_rm_doc").value.trim() || null
-      });
-      document.getElementById("in_rm_batch").value = "";
-      document.getElementById("in_rm_qty").value = "1";
-    });
-
-    document.getElementById("form-out_rm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      await doOutbound({
-        item_id: document.getElementById("out_rm_item").value,
-        batchId: document.getElementById("out_rm_batch").value,
-        qty: Number(document.getElementById("out_rm_qty").value),
-        sub_tipe: "SUPPLY_PRODUKSI_RM",
-        sumber_tujuan: document.getElementById("out_rm_dst").value.trim() || null,
-        no_dokumen: document.getElementById("out_rm_doc").value.trim() || null
-      });
-      document.getElementById("out_rm_qty").value = "1";
-    });
-
-    document.getElementById("form-in_fg").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      await doInbound({
-        item_id: document.getElementById("in_fg_item").value,
-        no_batch: document.getElementById("in_fg_batch").value.trim(),
-        location_id: document.getElementById("in_fg_loc").value || null,
-        tgl_masuk: document.getElementById("in_fg_date").value,
-        tgl_expired: document.getElementById("in_fg_exp").value || null,
-        qty: Number(document.getElementById("in_fg_qty").value),
-        sub_tipe: "INBOUND_PRODUKSI_FG",
-        sumber_tujuan: document.getElementById("in_fg_src").value.trim() || null,
-        no_dokumen: document.getElementById("in_fg_doc").value.trim() || null
-      });
-      document.getElementById("in_fg_batch").value = "";
-      document.getElementById("in_fg_qty").value = "1";
-    });
-
-    document.getElementById("form-out_fg").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      await doOutbound({
-        item_id: document.getElementById("out_fg_item").value,
-        batchId: document.getElementById("out_fg_batch").value,
-        qty: Number(document.getElementById("out_fg_qty").value),
-        sub_tipe: "OUTBOUND_KIRIM_FG",
-        sumber_tujuan: document.getElementById("out_fg_dst").value.trim() || null,
-        no_dokumen: document.getElementById("out_fg_doc").value.trim() || null
-      });
-      document.getElementById("out_fg_qty").value = "1";
-    });
-
-    function exportCSV() {
-      const headers = ["Waktu","Alur","SKU","Barang","Batch","Qty","Pihak","Dokumen","User"];
-      const lines = [headers.join(",")].concat(
-        state.movements.map(m => [
-          m.created_at, m.sub_tipe || m.tipe, m.items?.sku || "", `"${m.items?.nama_barang || ""}"`,
-          m.batches?.no_batch || "", m.qty, `"${m.sumber_tujuan || ""}"`, m.no_dokumen || "", m.user_email || ""
-        ].join(","))
-      );
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `wms-manufaktur-${new Date().toISOString().slice(0,10)}.csv`;
-      a.click();
-    }
-  </script>
-</body>
-</html>
+              <input id="out_fg_qty" required type="number" min="1" value="1" class="w-full
